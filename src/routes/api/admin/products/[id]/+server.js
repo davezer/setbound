@@ -30,14 +30,10 @@ export async function DELETE({ platform, params }) {
 		return json({ message: 'Import not found.' }, { status: 404 });
 	}
 
+	// Keep subject identities even when their last card is removed.
+	// A future import can reuse their existing IDs and public URLs.
 	const statements = [
-		database.prepare('DELETE FROM products WHERE id = ?').bind(id),
-		database.prepare(`
-			DELETE FROM subjects
-			WHERE NOT EXISTS (
-				SELECT 1 FROM cards WHERE cards.subject_id = subjects.id
-			)
-		`)
+		database.prepare('DELETE FROM products WHERE id = ?').bind(id)
 	];
 
 	if (product.primary_source_id) {
