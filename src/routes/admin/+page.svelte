@@ -9,6 +9,7 @@
     { href: '/admin/import', title: 'Single import', detail: 'Review and import a single CSV, PDF or spreadsheet', icon: '＋' }
   ];
   const tools = [
+    { href: '/admin/seo', title: 'SEO health', detail: 'Sitemap verification, indexing readiness and set review' }, // SETBOUND_SEO_DASHBOARD_V2
     { href: '/admin/cards', title: 'Edit card data', detail: 'Correct card subjects, teams and tags' },
     { href: '/admin/odds', title: 'Product odds', detail: 'Import pack and box odds' },
     { href: '/admin/cleanup', title: 'Clean imports', detail: 'Inspect and remove incorrect rows' },
@@ -18,7 +19,6 @@
     { href: '/admin/source-harvester', title: 'Source Harvester', detail: 'Manufacturer archives and source discovery' },
     { href: '/admin/affiliations', title: 'Teams & affiliations', detail: 'Aliases and reference data' },
     { href: '/admin/subjects', title: 'Subjects', detail: 'Merge or rename subjects' },
-    { href: '/admin/seo', title: 'SEO health', detail: 'Preview indexing candidates and register legacy URL redirects' }, // SETBOUND_SEO_RECOVERY_V1
     { href: '/admin/import-studio', title: 'Import Studio', detail: 'Review and edit product facts' }
   ];
 </script>
