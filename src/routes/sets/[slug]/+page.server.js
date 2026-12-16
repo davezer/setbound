@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit'; // SETBOUND_SEO_RECOVERY_V1
 import { db } from '$lib/server/db';
 import { lookupLegacyRedirect } from '$lib/server/seo-redirects.js';
 import { productDisplayName } from '$lib/product-display.js';
+import { legacySetFilterLocation } from '$lib/set-filter-url.js'; // SETBOUND_FILTER_URL_CONSOLIDATION_V2
 // SETBOUND_PROFILE_LINKS_V2
 import eligibleProfiles from '$lib/server/profile-sitemap-ids.json';
 const eligiblePlayers = new Set(eligibleProfiles.players);
@@ -30,9 +31,18 @@ export async function load({ platform, params, locals, url }) {
 
 	if (!product) {
     const to = await lookupLegacyRedirect(database, url.pathname);
-    if (to) throw redirect(308, to);
+    if (to) {
+      // Carry a legacy card filter through a renamed set in one redirect.
+      throw redirect(308, !preview ? (legacySetFilterLocation(url, to) || to) : to);
+    }
     throw error(404, 'Set not found');
   }
+
+	// Only redirect a valid public product; draft previews remain unchanged.
+	if (!preview) {
+		const location = legacySetFilterLocation(url);
+		if (location) throw redirect(308, location);
+	}
 
 	// Keep the canonical DB value intact, but expose the collector-facing
 	// name to the public page without a duplicated year prefix.

@@ -1,5 +1,7 @@
 <script>
   import { onMount } from 'svelte'; // SETBOUND_SEO_RECOVERY_V1
+  import { afterNavigate } from '$app/navigation';
+  import { readSetFilter } from '$lib/set-filter-url.js'; // SETBOUND_FILTER_URL_CONSOLIDATION_V2
 	import { getOwned, setOwned } from '$lib/client/collection.js';
   import BreakerNameExport from '$lib/components/BreakerNameExport.svelte';
 
@@ -45,14 +47,12 @@
   const visibleParallelSections = $derived(parallelSection === 'all' ? parallelSections : parallelSections.filter(c => String(c.id) === parallelSection));
   const parallelCount = $derived(visibleParallelSections.reduce((sum, c) => sum + c.parallels.length, 0));
 	let query = $state(data.initialQuery || '');
-  // Retain old ?q= links, but use non-crawlable fragments for NEW card links.
+  // Apply the URL filter on initial load and client-side navigation, including a cleared fragment.
+  afterNavigate(({ to }) => {
+    if (to?.url) query = readSetFilter(to.url);
+  });
   onMount(() => {
-    const syncHash = () => {
-      const raw = window.location.hash;
-      if (!raw.startsWith('#q=')) return;
-      try { query = decodeURIComponent(raw.slice(3)); }
-      catch { query = raw.slice(3); }
-    };
+    const syncHash = () => { query = readSetFilter(new URL(window.location.href)); };
     syncHash();
     window.addEventListener('hashchange', syncHash);
     return () => window.removeEventListener('hashchange', syncHash);
