@@ -413,8 +413,8 @@
 							<td class="action-col"><button class="track have" class:active={status === 'owned'} disabled={data.preview} onclick={() => setStatus(card.id, status === 'owned' ? null : 'owned')} aria-label="Toggle owned">{status === 'owned' ? '✓' : ''}</button></td>
 							<td class="action-col"><button class="track want" class:active={status === 'wanted'} disabled={data.preview} onclick={() => setStatus(card.id, status === 'wanted' ? null : 'wanted')} aria-label="Toggle wanted">{status === 'wanted' ? '★' : ''}</button></td>
 							<td class="number">{card.card_number}</td>
-							<td><strong>{card.subject_name}</strong></td>
-							<td class:muted={card.affiliation_name === 'NIL'}>{card.affiliation_name}</td>
+							<td><strong>{#if card.profileSubjectLink}<a class="profile-link" href={`/subjects/${card.subject_id}`}>{card.subject_name}</a>{:else}{card.subject_name}{/if}</strong></td>
+							<td class:muted={card.affiliation_name === 'NIL'}>{#if card.profileTeamLink && card.affiliation_name !== 'NIL'}<a class="profile-link" href={`/teams/${card.affiliation_id}`}>{card.affiliation_name}</a>{:else}{card.affiliation_name}{/if}</td>
 							<td><div class="tags">{#if card.rookie}<span>RC</span>{/if}{#if card.autograph}<span>AU</span>{/if}{#if card.memorabilia}<span>MEM</span>{/if}{#if card.serial_number}<span>/{card.serial_number}</span>{/if}</div></td>
 						</tr>
 					{/each}
@@ -438,6 +438,9 @@
 {/if}
 
 <style>
+  /* SETBOUND_PROFILE_LINKS_V2 */
+  .profile-link{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+  .profile-link:hover,.profile-link:focus-visible{color:var(--blue);text-decoration-color:currentColor}
 	.draft-preview-banner{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem 1.1rem;padding:.85rem 1rem;margin-bottom:1.3rem;border:1px solid #baaa87;border-radius:.7rem;background:#fff9ed;font-size:.76rem}.draft-preview-banner strong{color:#674a21}.draft-preview-banner span{color:#695d4d;flex:1}.draft-preview-banner a{font-weight:850;color:#674a21}.track:disabled{cursor:not-allowed;opacity:.5}
 	.page{padding-top:2.65rem;padding-bottom:5rem}
 	.crumb{display:flex;gap:.55rem;color:var(--muted);font-size:.78rem;font-weight:700}

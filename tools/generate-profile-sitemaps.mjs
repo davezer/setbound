@@ -115,6 +115,8 @@ function main() {
   const output = resolve(ROOT, 'static');
   mkdirSync(output, { recursive: true });
   for (const [name, xml] of Object.entries(files)) writeFileSync(resolve(output, name), xml, 'utf8');
+  // SETBOUND_PROFILE_LINKS_V2: keep internal link eligibility synchronized with generated sitemaps.
+  writeFileSync(resolve(ROOT, 'src/lib/server/profile-sitemap-ids.json'), JSON.stringify({ players, teams }) + '\n', 'utf8');
   console.log(`Generated ${players.length} player/subject URLs and ${teams.length} team/affiliation URLs.`);
   console.log('Review and commit the generated static/sitemap-*.xml files, then deploy normally.');
 }

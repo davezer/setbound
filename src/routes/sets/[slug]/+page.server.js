@@ -2,6 +2,10 @@ import { error, redirect } from '@sveltejs/kit'; // SETBOUND_SEO_RECOVERY_V1
 import { db } from '$lib/server/db';
 import { lookupLegacyRedirect } from '$lib/server/seo-redirects.js';
 import { productDisplayName } from '$lib/product-display.js';
+// SETBOUND_PROFILE_LINKS_V2
+import eligibleProfiles from '$lib/server/profile-sitemap-ids.json';
+const eligiblePlayers = new Set(eligibleProfiles.players);
+const eligibleTeams = new Set(eligibleProfiles.teams);
 
 export async function load({ platform, params, locals, url }) {
 	const preview = url.pathname.startsWith('/admin/sets/preview/');
@@ -69,6 +73,8 @@ export async function load({ platform, params, locals, url }) {
 				c.memorabilia,
 				c.serial_number,
 				c.confidence,
+				sub.id AS subject_id,
+				a.id AS affiliation_id,
 				sub.name AS subject_name,
 				COALESCE(c.affiliation_label, a.name, 'NIL') AS affiliation_name,
 				COALESCE(a.name, 'NIL') AS franchise_name,
@@ -167,7 +173,11 @@ export async function load({ platform, params, locals, url }) {
 			parallels: safeJson(row.parallels_json),
 			notes: safeJson(row.notes_json)
 		})),
-		cards: cards.results || [],
+		cards: (cards.results || []).map((card) => ({
+			...card,
+			profileSubjectLink: !preview && eligiblePlayers.has(Number(card.subject_id)),
+			profileTeamLink: !preview && eligibleTeams.has(Number(card.affiliation_id))
+		})),
 		initialQuery: url.searchParams.get('q') || ''
 	};
 }
