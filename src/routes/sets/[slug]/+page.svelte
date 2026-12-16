@@ -23,6 +23,19 @@
 		const source = String(data.product.product_notes || fallback).replace(/\s+/g, ' ').trim();
 		return source.length > 158 ? source.slice(0, 155).trimEnd() + '…' : source;
 	});
+	// SETBOUND_RELATED_CHECKLISTS_V2: counts describe the actual checklist rows loaded, not unique printed cards.
+	const checklistStats = $derived.by(() => {
+		const ids = new Set();
+		let rookies = 0, autographs = 0, memorabilia = 0, numbered = 0;
+		for (const card of data.cards) {
+			if (card.subject_id != null) ids.add(card.subject_id);
+			if (card.rookie) rookies++;
+			if (card.autograph) autographs++;
+			if (card.memorabilia) memorabilia++;
+			if (card.serial_number) numbered++;
+		}
+		return { subjects: ids.size, rookies, autographs, memorabilia, numbered };
+	});
 	const canonicalUrl = $derived('https://setbound.app/sets/' + data.product.slug);
 	const socialImage = $derived(data.product.image_key ? 'https://setbound.app/media/set/' + data.product.slug : null);
 
@@ -237,6 +250,21 @@
 		</aside>
 	</section>
 
+	{#if !data.preview && data.cards.length}
+		<section class="seo-checklist-overview" aria-labelledby="checklist-overview-title">
+			<h2 id="checklist-overview-title">Checklist at a glance</h2>
+			<p>Explore the {fullProductTitle} checklist, including {data.cards.length.toLocaleString()} listed card entries across {data.checklists.length.toLocaleString()} checklist sections. Use the filters below to find specific subjects, card numbers and affiliations.</p>
+			<dl>
+				<div><dt>Subjects</dt><dd>{checklistStats.subjects.toLocaleString()}</dd></div>
+				{#if checklistStats.rookies}<div><dt>Rookie entries</dt><dd>{checklistStats.rookies.toLocaleString()}</dd></div>{/if}
+				{#if checklistStats.autographs}<div><dt>Autograph entries</dt><dd>{checklistStats.autographs.toLocaleString()}</dd></div>{/if}
+				{#if checklistStats.memorabilia}<div><dt>Memorabilia entries</dt><dd>{checklistStats.memorabilia.toLocaleString()}</dd></div>{/if}
+				{#if checklistStats.numbered}<div><dt>Numbered entries</dt><dd>{checklistStats.numbered.toLocaleString()}</dd></div>{/if}
+			</dl>
+			{#if data.cards.length >= 10000}<small>Counts reflect the entries loaded on this page.</small>{/if}
+		</section>
+	{/if}
+
 	<div class="checklist-feedback">
 		<span>Problems with this checklist? Let us know!</span>
 		<a href={`mailto:hello.setbound@gmail.com?subject=${encodeURIComponent('Checklist correction: ' + data.product.year + ' ' + data.product.name + ' (' + data.product.slug + ')')}`}>hello.setbound@gmail.com ↗</a>
@@ -423,6 +451,17 @@
 		</table>
 	</div>
 
+	{#if !data.preview && data.relatedProducts?.length}
+		<section class="seo-related-checklists" aria-labelledby="related-checklists-title">
+			<div class="seo-related-heading"><div><h2 id="related-checklists-title">Related checklists</h2><p>Explore more {data.product.sport_name} sets from nearby release years.</p></div><a href="/sets">Browse all sets →</a></div>
+			<div class="seo-related-grid">
+				{#each data.relatedProducts as related (related.slug)}
+					<a href={`/sets/${related.slug}`}><span><small>{related.manufacturer_name}</small><strong>{related.year} {related.name}</strong></span><span aria-hidden="true">→</span></a>
+				{/each}
+			</div>
+		</section>
+	{/if}
+
 	<div class="source">
 		<div>
 			<div class="eyebrow">Source</div>
@@ -438,6 +477,20 @@
 {/if}
 
 <style>
+  .seo-checklist-overview{border-block:1px solid var(--line);padding:1rem 0;margin:.25rem 0 1rem}
+  .seo-checklist-overview h2,.seo-related-checklists h2{font-size:1.2rem;margin:0 0 .35rem;letter-spacing:-.025em}
+  .seo-checklist-overview p,.seo-related-checklists p{color:var(--muted);font-size:.84rem;line-height:1.55;margin:0 0 .8rem}
+  .seo-checklist-overview dl{display:flex;flex-wrap:wrap;gap:.6rem 1.6rem;margin:.5rem 0}
+  .seo-checklist-overview dl div{display:grid;gap:.15rem}.seo-checklist-overview dt{font-size:.7rem;color:var(--muted)}.seo-checklist-overview dd{margin:0;font-weight:800;font-size:1rem}
+  .seo-checklist-overview small{color:var(--muted);font-size:.72rem}
+  .seo-related-checklists{padding:1.8rem 0;border-top:1px solid var(--line);margin-top:1.2rem}
+  .seo-related-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}.seo-related-heading>a{font-size:.78rem;color:var(--blue)}
+  .seo-related-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}
+  .seo-related-grid>a{display:flex;align-items:center;justify-content:space-between;gap:.6rem;border:1px solid var(--line);border-radius:.65rem;padding:.85rem;text-decoration:none;color:inherit;min-width:0}
+  .seo-related-grid>a:hover,.seo-related-grid>a:focus-visible{border-color:var(--blue);color:var(--blue)}
+  .seo-related-grid strong,.seo-related-grid small{display:block}.seo-related-grid strong{font-size:.86rem;overflow-wrap:anywhere}.seo-related-grid small{font-size:.68rem;color:var(--muted);margin-bottom:.2rem}
+  @media(max-width:800px){.seo-related-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.seo-related-grid{grid-template-columns:1fr}}
+
   /* SETBOUND_PROFILE_LINKS_V2 */
   .profile-link{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
   .profile-link:hover,.profile-link:focus-visible{color:var(--blue);text-decoration-color:currentColor}

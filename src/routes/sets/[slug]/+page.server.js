@@ -131,6 +131,29 @@ export async function load({ platform, params, locals, url }) {
 		`).bind(product.id).all()
 	]);
 
+	// SETBOUND_RELATED_CHECKLISTS_V2: only published, populated sets in the same category.
+	let relatedProducts = [];
+	if (!preview) {
+		try {
+			const related = await database.prepare(`
+				SELECT p.slug, p.year, p.name, m.name AS manufacturer_name
+				FROM products p
+				JOIN manufacturers m ON m.id = p.manufacturer_id
+				WHERE p.published = 1 AND p.sport_id = ? AND p.id <> ?
+				  AND EXISTS (SELECT 1 FROM cards c WHERE c.product_id = p.id)
+				ORDER BY CASE WHEN p.manufacturer_id = ? THEN 0 ELSE 1 END,
+				  ABS(p.year - ?), p.year DESC, p.name, p.id
+				LIMIT 6
+			`).bind(product.sport_id, product.id, product.manufacturer_id, product.year).all();
+			relatedProducts = (related.results || []).map((row) => ({
+				...row, name: productDisplayName(row.name, row.year)
+			}));
+		} catch (err) {
+			// Recommendations are optional: never break a checklist if the lookup fails.
+			console.warn('Related checklists lookup failed', err?.message || err);
+		}
+	}
+
 	const oddsFormatList = oddsFormats.results || [];
 	const oddsFormatMap = new Map(oddsFormatList.map((format) => [Number(format.id), format]));
 
@@ -164,6 +187,7 @@ export async function load({ platform, params, locals, url }) {
         canExport: Boolean(locals.isAdmin || locals.user?.is_admin || locals.user?.is_breaker),
 		preview,
 		product,
+		relatedProducts,
 		formats: formats.results || [],
 		oddsSource: oddsSource || null,
 		oddsFormats: oddsFormatList,
