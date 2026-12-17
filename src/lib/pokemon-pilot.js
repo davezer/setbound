@@ -1,5 +1,5 @@
 import { assetBase } from './pokemon-art.js';
-// The first pilot is intentionally English-language and limited to these expansions.
+// Original five IDs keep their established public URLs. Future physical sets use deterministic catalog slugs.
 export const PILOT_SETS = [
   { id: 'sv01', title: 'Scarlet & Violet', slug: 'pokemon-scarlet-and-violet' },
   { id: 'sv03.5', title: '151', slug: 'pokemon-scarlet-and-violet-151' },
@@ -7,6 +7,12 @@ export const PILOT_SETS = [
   { id: 'sv06', title: 'Twilight Masquerade', slug: 'pokemon-twilight-masquerade' },
   { id: 'sv08.5', title: 'Prismatic Evolutions', slug: 'pokemon-prismatic-evolutions' }
 ];
+// Physical series discovered in the English API; Pocket never belongs here.
+export const PHYSICAL_SERIES_IDS = new Set(['misc','base','gym','neo','lc','ecard','ex','pop','tk','dp','pl','hgss','col','bw','mc','xy','sm','swsh','sv','me']);
+export const safeSetId = value => typeof value==='string' && /^[a-zA-Z0-9][a-zA-Z0-9.\-]{0,63}$/.test(value);
+export const safeCardId = (id,setId) => typeof id==='string' && id.length<=80 && id.startsWith(setId+'-') && /^(?:[a-zA-Z0-9.\-]+|[a-zA-Z0-9.\-]+-(?:!|\?|%3F))$/i.test(id);
+// Unseen Forces Unown includes literal ! and the source's encoded question mark.
+export const displayNumber = value => String(value??'').replace(/^%3f$/i,'?');
 export const FINISHES = [
   ['normal','Standard'],['holo','Holo'],['reverse','Reverse holo'],
   ['firstEdition','First edition'],['wPromo','Promo variant']
@@ -36,6 +42,10 @@ const dateValue = value => {
      !Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value) throw Error('Invalid release date');
   return value;
 };
+function official(value) {
+  if(value===0) return 0;
+  return positive(value,'official count');
+}
 function timestamp(value) {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw Error('Invalid fetch timestamp');
   return new Date(value).toISOString();
@@ -48,8 +58,8 @@ function strings(value,maxItems,maxLength,label) {
 export function apiCard(card, setId, brief) {
   if (!card || card.id !== brief.id || card.set?.id !== setId) throw Error('Card details do not belong to requested expansion: '+brief.id);
   const id=string(card.id,80,'card ID');
-  const detailsNumber=string(String(card.localId ?? ''),32,'collector number');
-  const number=string(String(brief.localId ?? ''),32,'collector number');
+  const detailsNumber=string(displayNumber(card.localId),32,'collector number');
+  const number=string(displayNumber(brief.localId),32,'collector number');
   if((detailsNumber!==number && !(/^\d+$/.test(detailsNumber)&&/^\d+$/.test(number)&&Number(detailsNumber)===Number(number))) || string(card.name,160,'card name')!==string(brief.name,160,'card name')) throw Error('Set list and card details disagree: '+id);
   return {
     id, number, image: assetBase(brief.image, setId, number) || assetBase(card.image, setId, number), name: string(card.name,160,'card name'),
@@ -63,11 +73,11 @@ export function apiCard(card, setId, brief) {
 export function validatePilotSet(raw) {
   if(!raw||typeof raw!=='object') throw Error('Missing expansion data');
   const config=PILOT_SETS.find(item=>item.id===raw.id);
-  if(!config||raw.language!=='en') throw Error('Not an English pilot expansion');
+  if(!safeSetId(raw.id)||raw.language!=='en'||(!config&&!PHYSICAL_SERIES_IDS.has(raw.seriesId))||(raw.seriesId&&!PHYSICAL_SERIES_IDS.has(raw.seriesId))) throw Error('Not an English physical Pokémon catalog expansion');
   const name=string(raw.name,120,'set name');
   const series=string(raw.series,100,'series');
   const releaseDate=dateValue(raw.releaseDate);
-  const officialCount=positive(raw.officialCount,'official count');
+  const officialCount=official(raw.officialCount);
   const sourceTotal=positive(raw.sourceTotal,'source total');
   if(sourceTotal<officialCount) throw Error('Source total is smaller than the official numbered set');
   const fetchedAt=timestamp(raw.fetchedAt);
@@ -75,26 +85,27 @@ export function validatePilotSet(raw) {
   const ids=new Set(),numbers=new Set();
   const cards=raw.cards.map(card=>{
     const id=string(card.id,80,'card ID');
-    const number=string(card.number,32,'collector number');
-    if(!id.startsWith(config.id+'-')||!/^[a-zA-Z0-9.\-]+$/.test(id)||!/^[a-zA-Z0-9.\-]+$/.test(number)) throw Error('Unexpected card ID or number: '+id);
+    const number=string(displayNumber(card.number),32,'collector number');
+    if(!safeCardId(id,raw.id)||!(/^[a-zA-Z0-9.\-]+$/.test(number)||number==='!'||number==='?')) throw Error('Unexpected card ID or number: '+id);
     const numberKey=/^\d+$/.test(number)?number.replace(/^0+(?=\d)/,''):number.toLowerCase();
     if(ids.has(id)||numbers.has(numberKey)) throw Error('Duplicate card ID or collector number: '+id);
     ids.add(id);numbers.add(numberKey);
     const category=apiCategory(card.category);
     const finishes=strings(card.finishes,FINISHES.length,40,'finish');
     if(finishes.some(label=>!FINISHES.some(([,known])=>known===label))) throw Error('Unknown finish for '+id);
-    return {id,number,image:assetBase(card.image,config.id,number),name:string(card.name,160,'card name'),category,
+    return {id,number,image:assetBase(card.image,raw.id,number),name:string(card.name,160,'card name'),category,
       rarity: card.rarity==null||card.rarity===''?null:string(card.rarity,80,'rarity'),
       types:strings(card.types,8,40,'type'),finishes};
   });
   // A mismatch is surfaced for review; it is never silently padded or called a complete master set.
-  return {id:config.id,language:'en',name,series,releaseDate,officialCount,sourceTotal,fetchedAt,logo:assetBase(raw.logo,config.id),cards};
+  return {id:raw.id,language:'en',name,series,seriesId:raw.seriesId||(config?'sv':null),releaseDate,officialCount,sourceTotal,fetchedAt,logo:assetBase(raw.logo,raw.id),cards};
 }
 
 export function validatePilotPack(pack) {
-  if(![1,2].includes(pack?.version)||!Array.isArray(pack.sets)||pack.sets.length!==PILOT_SETS.length) throw Error('Expected the five-set Pokémon pilot data file (version 1 or 2).');
+  if(![1,2,3].includes(pack?.version)||!Array.isArray(pack.sets)||pack.sets.length>1000) throw Error('Expected a Pokémon catalog data file (version 1, 2 or 3).');
   const sets=pack.sets.map(validatePilotSet);
-  if(new Set(sets.map(set=>set.id)).size!==PILOT_SETS.length) throw Error('An expansion is duplicated or missing.');
+  if(new Set(sets.map(set=>set.id)).size!==sets.length) throw Error('An expansion is duplicated.');
+  if(pack.version!==3&&(sets.length!==PILOT_SETS.length||sets.some(set=>!PILOT_SETS.some(p=>p.id===set.id)))) throw Error('An original pilot expansion is missing.');
   return sets;
 }
 
@@ -105,14 +116,16 @@ export function pilotSummary(set) {
     unknownFinishes:set.cards.filter(card=>!card.finishes.length).length,
     reverse:set.cards.filter(card=>card.finishes.includes('Reverse holo')).length,
     holo:set.cards.filter(card=>card.finishes.includes('Holo')).length,
-    beyondOfficial:set.cards.filter(card=>/^\d+$/.test(card.number)&&Number(card.number)>set.officialCount).length
+    beyondOfficial:set.officialCount>0?set.cards.filter(card=>/^\d+$/.test(card.number)&&Number(card.number)>set.officialCount).length:0
   };
 }
 
 export function pilotTitle(set) {
   const config=PILOT_SETS.find(item=>item.id===set.id);
   const year=Number(set.releaseDate.slice(0,4));
-  return {year,name:year+' Pokémon '+(set.id==='sv03.5'?'Scarlet & Violet — 151':config.title),slug:year+'-'+config.slug};
+  if(config)return {year,name:year+' Pokémon '+(set.id==='sv03.5'?'Scarlet & Violet — 151':config.title),slug:year+'-'+config.slug};
+  const clean=value=>String(value).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  return {year,name:year+' Pokémon '+set.name.replace(/^Pokémon\s+/i,''),slug:year+'-pokemon-'+(clean(set.name.replace(/^Pokémon\s+/i,''))||'set')+'-'+clean(set.id)};
 }
 
 export function subjectKey(card) {

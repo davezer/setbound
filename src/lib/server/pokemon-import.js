@@ -1,4 +1,4 @@
-import { validatePilotSet, pilotSummary, pilotTitle, subjectKey, cardSortKey, CATEGORIES, PILOT_SETS } from '../pokemon-pilot.js';
+import { validatePilotSet, pilotSummary, pilotTitle, subjectKey, cardSortKey, CATEGORIES, safeSetId } from '../pokemon-pilot.js';
 
 const SOURCE_KEY='tcgdex';
 const SOURCE_LANGUAGE='en';
@@ -28,15 +28,17 @@ export async function importPilotSet(database,input,allowMismatch=false,allowArt
     database.prepare("SELECT id FROM sports WHERE slug='pokemon'").first(),
     database.prepare("SELECT id FROM manufacturers WHERE slug='pokemon-company'").first()
   ]);
+  const hasArtwork=Boolean(set.logo||set.cards.some(card=>card.image));
   if(existing) {
-    if(allowArtwork) {
+    if(allowArtwork&&hasArtwork) {
       await syncArtwork(database,set,existing.id);
       return artworkResult(database,existing.id,'updated');
     }
     return artworkResult(database,existing.id,'existing');
   }
   if(summary.mismatch&&!allowMismatch) throw Error('Source count differs from the downloaded list. Review and acknowledge the discrepancy before importing a draft.');
-  if(allowArtwork && !set.logo && !set.cards.some(card=>card.image)) throw Error('No artwork references in this file. Run the updated fetch script first.');
+  // Older sets may have no artwork; they still have useful checklists.
+  allowArtwork=Boolean(allowArtwork&&hasArtwork);
   if(collision) throw Error('A product with this slug already exists. Nothing has been replaced.');
   if(!sport||!manufacturer) throw Error('Pokémon category or manufacturer is missing. Apply the pilot migration and check the taxonomy.');
 
@@ -46,8 +48,8 @@ export async function importPilotSet(database,input,allowMismatch=false,allowArt
   }));
   const sections=CATEGORIES.filter(category=>rows.some(row=>row.category===category.name));
   const payload=JSON.stringify(rows);
-  if(new TextEncoder().encode(payload).length>1_500_000) throw Error('Import payload exceeds the pilot limit.');
-  const token='pokemon-pilot:'+crypto.randomUUID();
+  if(new TextEncoder().encode(payload).length>1_500_000) throw Error('Import payload exceeds the catalog set limit.');
+  const token='pokemon-catalog:'+crypto.randomUUID();
   const description=`Browse the English ${title.name} trading card checklist from the ${set.series} series. Includes ${rows.length} individually listed cards, with collector numbers, rarities, card types and known foil variants where available. Track your collection card by card.`;
 
   // Every new product, checklist, subject reference, card and TCG detail is written
@@ -57,9 +59,9 @@ export async function importPilotSet(database,input,allowMismatch=false,allowArt
     database.prepare(`INSERT INTO products(sport_id,manufacturer_id,year,name,slug,primary_source_id,published,release_date,product_notes)
       VALUES(?,?,?,?,?,(SELECT id FROM sources WHERE notes=?),0,?,?)`)
       .bind(sport.id,manufacturer.id,title.year,title.name,title.slug,token,set.releaseDate,description),
-    database.prepare(`INSERT INTO tcg_products(product_id,source_key,external_set_id,language,series,official_count,source_total,fetched_at,logo_url,artwork_enabled)
-      SELECT id,?,?,?,?,?,?,?,?,? FROM products WHERE slug=?`)
-      .bind(SOURCE_KEY,set.id,SOURCE_LANGUAGE,set.series,set.officialCount,set.sourceTotal,set.fetchedAt,allowArtwork?set.logo:null,allowArtwork?1:0,title.slug),
+    database.prepare(`INSERT INTO tcg_products(product_id,source_key,external_set_id,language,series,official_count,source_total,fetched_at,logo_url,artwork_enabled,official_count_known)
+      SELECT id,?,?,?,?,?,?,?,?,?,? FROM products WHERE slug=?`)
+      .bind(SOURCE_KEY,set.id,SOURCE_LANGUAGE,set.series,set.officialCount||set.sourceTotal,set.sourceTotal,set.fetchedAt,allowArtwork?set.logo:null,allowArtwork?1:0,set.officialCount>0?1:0,title.slug),
     database.prepare(`INSERT INTO checklists(product_id,name,slug,kind,sort_order)
       SELECT p.id,json_extract(j.value,'$.name'),json_extract(j.value,'$.slug'),'tcg',json_extract(j.value,'$.order')
       FROM json_each(?) j CROSS JOIN products p WHERE p.slug=?`).bind(JSON.stringify(sections),title.slug),
@@ -122,7 +124,7 @@ async function syncArtwork(database,set,productId) {
 }
 
 export async function setPilotArtworkEnabled(database,setId,enabled) {
-  if(!PILOT_SETS.some(set=>set.id===setId)) throw Error('Unknown pilot expansion.');
+  if(!safeSetId(setId)) throw Error('Unknown catalog expansion.');
   const row=await database.prepare('SELECT product_id FROM tcg_products WHERE source_key=? AND language=? AND external_set_id=?').bind(SOURCE_KEY,SOURCE_LANGUAGE,setId).first();
   if(!row) throw Error('Pokémon set not found.');
   const current=await artworkResult(database,row.product_id,'existing');

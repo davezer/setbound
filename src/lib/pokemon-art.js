@@ -1,12 +1,12 @@
-// API supplies extensionless asset references. Only recognize the English Pokémon
-// expansions and paths corresponding to the validated set/card identity.
+// API supplies extensionless asset references. Only recognize English Pokémon
+// asset paths and paths corresponding to the validated set/card identity.
 export function assetBase(value, setId, number = null) {
   if (typeof value !== 'string' || value.length > 256) return null;
-  const match = /^https:\/\/assets\.tcgdex\.net\/en\/sv\/([a-zA-Z0-9.\-]+)\/([a-zA-Z0-9.\-]+)$/.exec(value);
-  if (!match || match[1] !== setId) return null;
-  const same = number == null ? match[2] === 'logo' : (
-    match[2] === String(number) ||
-    (/^\d+$/.test(match[2]) && /^\d+$/.test(String(number)) && Number(match[2]) === Number(number))
+  const match = /^https:\/\/assets\.tcgdex\.net\/en\/([a-zA-Z0-9\-]+)\/([a-zA-Z0-9.\-]+)\/([a-zA-Z0-9.\-]+)$/.exec(value);
+  if (!match || match[2] !== setId || ['.','..'].includes(match[2]) || ['.','..'].includes(match[3])) return null;
+  const same = number == null ? match[3] === 'logo' : (
+    match[3] === String(number) ||
+    (/^\d+$/.test(match[3]) && /^\d+$/.test(String(number)) && Number(match[3]) === Number(number))
   );
   return same ? value : null;
 }

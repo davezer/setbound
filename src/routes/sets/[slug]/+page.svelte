@@ -38,10 +38,10 @@
 	const tcgStats = $derived.by(() => ({
 		reverse: data.cards.filter(card => card.tcg_finishes?.includes('Reverse holo')).length,
 		holo: data.cards.filter(card => card.tcg_finishes?.includes('Holo')).length,
-		secret: data.cards.filter(card => /^\d+$/.test(card.card_number) && Number(card.card_number) > Number(data.tcg?.official_count || 0)).length
+		secret: data.tcg?.official_count>0 ? data.cards.filter(card => /^\d+$/.test(card.card_number) && Number(card.card_number) > Number(data.tcg?.official_count || 0)).length : 0
 	}));
 	function collectorNumber(card) {
-		return isTcg && /^\d+$/.test(card.card_number) ? card.card_number + '/' + data.tcg.official_count : card.card_number;
+		return isTcg && data.tcg?.official_count>0 && !/promo|trainer kit|energy|jumbo|sample/i.test(data.product.name) && /^\d+$/.test(card.card_number) ? card.card_number + '/' + data.tcg.official_count : card.card_number;
 	}
 	const websiteSchema = JSON.stringify({
 	'@context': 'https://schema.org',
@@ -265,7 +265,7 @@
 
 			<div class="meta-line">
 				<span><strong>{data.cards.length.toLocaleString()}</strong> {isTcg ? 'listed cards' : 'cards'}</span>
-				{#if isTcg}<span><strong>{data.tcg.official_count}</strong> printed set size</span>{:else}<span><strong>{data.checklists.length}</strong> checklists</span>{/if}
+				{#if isTcg}{#if data.tcg.official_count>0}<span><strong>{data.tcg.official_count}</strong> source set size</span>{/if}{:else}<span><strong>{data.checklists.length}</strong> checklists</span>{/if}
 				{#if data.product.release_date}
 					<span>Released <strong>{new Date(`${data.product.release_date}T00:00:00`).toLocaleDateString()}</strong></span>
 				{/if}
@@ -313,9 +313,9 @@
 		<section class="seo-checklist-overview" aria-labelledby="tcg-overview-title">
 			<h2 id="tcg-overview-title">Checklist at a glance</h2>
 			<dl>
-				<div><dt>Printed set size</dt><dd>{data.tcg.official_count.toLocaleString()}</dd></div>
+				{#if data.tcg.official_count>0}<div><dt>Source set size</dt><dd>{data.tcg.official_count.toLocaleString()}</dd></div>{/if}
 				<div><dt>Listed cards</dt><dd>{data.cards.length.toLocaleString()}</dd></div>
-				<div><dt>Numbered beyond set size</dt><dd>{tcgStats.secret.toLocaleString()}</dd></div>
+				{#if data.tcg.official_count>0}<div><dt>Numbered beyond set size</dt><dd>{tcgStats.secret.toLocaleString()}</dd></div>{/if}
 				<div><dt>Known reverse holo cards</dt><dd>{tcgStats.reverse.toLocaleString()}</dd></div>
 				<div><dt>Known holo cards</dt><dd>{tcgStats.holo.toLocaleString()}</dd></div>
 			</dl>

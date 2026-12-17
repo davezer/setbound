@@ -10,7 +10,7 @@
   ];
   const tools = [
     { href: '/admin/seo', title: 'SEO health', detail: 'Sitemap verification, indexing readiness and set review' }, // SETBOUND_SEO_DASHBOARD_V2
-    { href: '/admin/import-pokemon', title: 'Pokémon import', detail: 'Review and import the five TCG pilot expansions' },
+    { href: '/admin/import-pokemon', title: 'Pokémon import', detail: 'Review and import English physical Pokémon checklists' },
     { href: '/admin/cards', title: 'Edit card data', detail: 'Correct card subjects, teams and tags' },
     { href: '/admin/odds', title: 'Product odds', detail: 'Import pack and box odds' },
     { href: '/admin/cleanup', title: 'Clean imports', detail: 'Inspect and remove incorrect rows' },

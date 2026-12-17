@@ -220,3 +220,73 @@ test('browse and search loaders expose published approved set logos without affe
     assert.equal(after.sets[0].tcg_logo,null);assert.equal(after.sets[0].image_key,'manual.webp');
   }finally{db.close();}
 });
+
+const catalogSet=(id,seriesId,mod={})=>({
+  ...sample(id),seriesId,name:id==='base1'?'Base Set':'Catalog fixture',series:'Catalog series',releaseDate:'1999-01-09',
+  logo:'https://assets.tcgdex.net/en/'+seriesId+'/'+id+'/logo',
+  cards:sample(id).cards.map((card,i)=>({...card,image:'https://assets.tcgdex.net/en/'+seriesId+'/'+id+'/'+String(i+1).padStart(3,'0')})),
+  ...mod
+});
+
+test('catalog v3 supports physical series, preserves pilot URLs and accepts unusual source collector numbers',()=>{
+  const base=catalogSet('base1','base');
+  const modern=sample('sv01');
+  assert.equal(validatePilotPack({version:3,sets:[base,modern]}).length,2);
+  assert.equal(pilotTitle(base).slug,'1999-pokemon-base-set-base1');
+  assert.equal(pilotTitle(modern).slug,'2025-pokemon-scarlet-and-violet');
+  assert.throws(()=>validatePilotPack({version:3,sets:[base,base]}),/duplicated/);
+  assert.throws(()=>validatePilotSet(catalogSet('A1','tcgp')),/physical/);
+  assert.throws(()=>validatePilotSet({...base,language:'fr'}),/physical/);
+  assert.equal(assetBase(base.logo,'base1'),base.logo);
+  assert.equal(assetBase(base.cards[0].image,'base1','001'),base.cards[0].image);
+  const unown=catalogSet('exu','ex',{cards:[{...base.cards[0],id:'exu-!',number:'!',image:null},{...base.cards[1],id:'exu-%3F',number:'%3F',image:null}],officialCount:2,sourceTotal:2});
+  assert.deepEqual(validatePilotSet(unown).cards.map(card=>card.number),['!','?']);
+  const apiUnown=apiCard({id:'exu-%3F',localId:'%3F',name:'Unown',category:'Pokemon',set:{id:'exu'}},'exu',{id:'exu-%3F',localId:'%3F',name:'Unown'});
+  assert.equal(apiUnown.number,'?');
+});
+
+test('catalog imports vintage, promo with unknown size, no artwork and partial counts without modifying pilot data',{skip:!DatabaseSync},async()=>{
+  const {db,d1}=fixture();
+  try {
+    const prior=await importPilotSet(d1,sample('sv01'),false,true);
+    const priorCards=db.prepare('SELECT id FROM cards WHERE product_id=? ORDER BY id').all(prior.id);
+    db.prepare('UPDATE products SET published=1 WHERE id=?').run(prior.id);
+    const base=await importPilotSet(d1,catalogSet('base1','base'),false,true);
+    assert.equal(base.slug,'1999-pokemon-base-set-base1');assert.equal(base.published,false);assert.equal(base.image_count,3);
+    assert.equal((await importPilotSet(d1,catalogSet('base1','base'),false,true)).id,base.id);
+    const promo=catalogSet('mep','me',{name:'MEP Black Star Promos',officialCount:0,logo:null,cards:sample('mep').cards.map(card=>({...card,image:null}))});
+    const saved=await importPilotSet(d1,promo,false,true);
+    assert.equal(saved.artwork_enabled,false);assert.equal(saved.cards,3);
+    assert.equal(db.prepare('SELECT official_count_known FROM tcg_products WHERE product_id=?').get(saved.id).official_count_known,0);
+    const partial=catalogSet('mfb','sv',{sourceTotal:5});
+    await assert.rejects(()=>importPilotSet(d1,partial,false,true),/count differs/);
+    assert.equal((await importPilotSet(d1,partial,true,true)).cards,3);
+    assert.equal((await setPilotArtworkEnabled(d1,'base1',false)).artwork_enabled,false);
+    assert.equal((await setPilotArtworkEnabled(d1,'base1',true)).artwork_enabled,true);
+    assert.deepEqual(db.prepare('SELECT id FROM cards WHERE product_id=? ORDER BY id').all(prior.id),priorCards);
+    assert.equal(db.prepare('SELECT published FROM products WHERE id=?').get(prior.id).published,1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM collection_cards').get().n,1);
+    const source=readFileSync(new URL('../src/routes/sets/[slug]/+page.server.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace('export async function load','async function load');
+    const load=new Function('error','redirect','db','lookupLegacyRedirect','productDisplayName','legacySetFilterLocation','eligibleProfiles',source+'\nreturn load;')((status,message)=>({status,message}),(status,location)=>({status,location}),()=>d1,async()=>null,(name,year)=>name.replace(new RegExp('^'+year+' '),''),()=>null,{players:[],teams:[]});
+    const result=await load({platform:{},params:{slug:saved.slug},locals:{isAdmin:true},url:new URL('https://setbound.app/admin/sets/preview/'+saved.slug)});
+    assert.equal(result.tcg.official_count,null);assert.equal(result.cards.length,3);
+  }finally{db.close();}
+});
+
+test('bulk catalog scale: 201 independent draft imports remain idempotent',{skip:!DatabaseSync},async()=>{
+  const {db,d1}=fixture();
+  try {
+    const initial=await importPilotSet(d1,sample('sv01'),false,true);
+    for(let index=0;index<201;index++){
+      const id='fixture'+index;
+      const set=catalogSet(id,'base',{name:'Fixture expansion '+index});
+      const first=await importPilotSet(d1,set,false,true);
+      assert.equal(first.status,'imported');
+      assert.equal((await importPilotSet(d1,set,false,false)).id,first.id);
+    }
+    assert.equal((await importedPilotSets(d1)).length,202);
+    assert.equal(db.prepare('SELECT count(*) n FROM tcg_cards').get().n,606);
+    assert.equal(db.prepare('SELECT count(*) n FROM products WHERE published=1').get().n,1);
+    assert.equal(db.prepare('SELECT count(*) n FROM tcg_products WHERE product_id=?').get(initial.id).n,1);
+  }finally{db.close();}
+});
