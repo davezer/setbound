@@ -2,6 +2,7 @@
   import PokemonArtwork from '$lib/components/PokemonArtwork.svelte';
   import { logoImage } from '$lib/pokemon-art.js';
   import PhotoBulkReview from '$lib/components/PhotoBulkReview.svelte';
+  import BulkSetArtwork from '$lib/components/BulkSetArtwork.svelte';
 	import ChecklistCleanupModal from '$lib/components/ChecklistCleanupModal.svelte';
   import PhotoFinder from '$lib/components/PhotoFinder.svelte'; // SETBOUND_PHOTO_FINDER_V1
   import { parseSourceCsv } from '$lib/client/source-csv.js';
@@ -619,6 +620,8 @@
 
 	<div class="filter-summary backfill-summary"><div><strong>{visible.length.toLocaleString()}</strong> <span>of {products.length.toLocaleString()} sets</span></div><span class="topps-ready-summary">Filter, select and manage your imported checklists.</span></div>
 
+
+	<BulkSetArtwork products={visible} onSaved={(result)=>{products=products.map(p=>Number(p.id)===Number(result.productId)?{...p,image_key:result.imageKey,tcg_logo:result.logo===undefined?p.tcg_logo:result.logo}:p);}} />
 
 	<PhotoBulkReview products={products} onSaved={(result)=>{products=products.map(p=>Number(p.id)===Number(result.productId)?{...p,image_key:result.imageKey}:p);}} />
 
