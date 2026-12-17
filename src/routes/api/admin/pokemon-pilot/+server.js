@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { db } from '$lib/server/db';
-import { importPilotSet } from '$lib/server/pokemon-import.js';
+import { importPilotSet, setPilotArtworkEnabled } from '$lib/server/pokemon-import.js';
 import { validatePilotSet } from '$lib/pokemon-pilot.js';
 
 export async function POST({request,platform,locals,url}) {
@@ -15,12 +15,16 @@ export async function POST({request,platform,locals,url}) {
     const body=await request.text();
     if(new TextEncoder().encode(body).length>1_500_000) throw Error('File is too large.');
     input=JSON.parse(body);
-    validatePilotSet(input?.set);
+    if(input?.action==='artwork-visibility') {
+      if(typeof input.setId!=='string'||typeof input.enabled!=='boolean') throw Error('Invalid artwork setting.');
+    } else validatePilotSet(input?.set);
   } catch(error) {
     return json({message:error.message||'Invalid Pokémon import file.'},{status:400});
   }
   try {
-    const result=await importPilotSet(db(platform),input.set,input.allowMismatch===true);
+    const result=input.action==='artwork-visibility'
+      ? await setPilotArtworkEnabled(db(platform),input.setId,input.enabled)
+      : await importPilotSet(db(platform),input.set,input.allowMismatch===true,input.allowArtwork===true);
     return json({ok:true,...result});
   }catch(error) {
     console.warn('Pokémon pilot import failed:',error?.message||error);

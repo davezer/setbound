@@ -1,4 +1,6 @@
 <script>
+  import { setArtwork } from '$lib/pokemon-art.js';
+  import PokemonArtwork from '$lib/components/PokemonArtwork.svelte';
   // SETBOUND_SEO_RECOVERY_V1
 	import SearchBox from '$lib/components/SearchBox.svelte';
 
@@ -76,7 +78,7 @@
 				<div class="set-results">
 					{#each data.sets as set}
 						<a href={`/sets/${set.slug}`}>
-							<div class="thumb">{#if set.image_key}<img src={`/media/set/${set.slug}`} alt="" />{/if}</div>
+							<div class="thumb">{#if set.image_key}<img src={setArtwork(set)} alt="" loading="lazy" />{:else if set.tcg_logo}<PokemonArtwork src={setArtwork(set)} label={set.name} kind="logo" />{/if}</div>
 							<div>
 								<span>{set.year} · {set.manufacturer_name} · {set.sport_name}</span>
 								<strong>{set.name}</strong>

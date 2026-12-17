@@ -1,6 +1,8 @@
 <script>
 	import SetCard from '$lib/components/SetCard.svelte';
 
+	import { setArtwork } from '$lib/pokemon-art.js';
+	import PokemonArtwork from '$lib/components/PokemonArtwork.svelte';
 	let { data } = $props();
 
 	function yearRange(category) {
@@ -47,14 +49,14 @@
 			<a class="category" href={`/sets/sport/${category.slug}`}>
 				<div class="category-art">
 					{#if category.previews.length}
-						<div class="art-stack" class:single={category.previews.length === 1}>
-							{#each category.previews as product}
+						<div class="art-stack" class:single={category.previews.length === 1 || category.slug === 'pokemon'}>
+							{#each (category.slug==='pokemon'?category.previews.slice(0,1):category.previews) as product}
 								<div class="mini-art">
-									<img
+									{#if !product.image_key && product.tcg_logo}<PokemonArtwork src={setArtwork(product)} alt="" label={product.name} kind="logo" />{:else}<img
 										src={`/media/set/${product.slug}?v=${encodeURIComponent(product.image_key)}`}
 										alt=""
 										loading="lazy"
-									/>
+									/>{/if}
 								</div>
 							{/each}
 						</div>

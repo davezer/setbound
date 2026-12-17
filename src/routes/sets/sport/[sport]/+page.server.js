@@ -22,6 +22,7 @@ export async function load({ platform, params, url }) {
 			p.year,
 			p.name,
 			p.image_key,
+			CASE WHEN t.artwork_enabled=1 THEN t.logo_url END AS tcg_logo,
 			m.name AS manufacturer_name,
 			s.name AS sport_name,
 			s.slug AS sport_slug,
@@ -30,6 +31,7 @@ export async function load({ platform, params, url }) {
 		FROM products p
 		JOIN manufacturers m ON m.id = p.manufacturer_id
 		JOIN sports s ON s.id = p.sport_id
+		LEFT JOIN tcg_products t ON t.product_id=p.id
 		LEFT JOIN cards c ON c.product_id = p.id
 		LEFT JOIN checklists cl ON cl.product_id = p.id
 		WHERE p.published = 1

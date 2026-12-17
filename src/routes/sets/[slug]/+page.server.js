@@ -51,9 +51,9 @@ export async function load({ platform, params, locals, url }) {
 
 	// Pokémon pilot details are additive and queried only for Pokémon products.
 	const tcg = product.sport_slug === 'pokemon'
-		? await database.prepare('SELECT series,language,official_count,source_total FROM tcg_products WHERE product_id=?').bind(product.id).first()
+		? await database.prepare('SELECT series,language,official_count,source_total,artwork_enabled,CASE WHEN artwork_enabled=1 THEN logo_url END AS logo_url FROM tcg_products WHERE product_id=?').bind(product.id).first()
 		: null;
-	const tcgSelect = tcg ? ', tc.category AS tcg_category, tc.rarity AS tcg_rarity, tc.types_json AS tcg_types_json, tc.variants_json AS tcg_finishes_json' : '';
+	const tcgSelect = tcg ? ', tc.category AS tcg_category, tc.rarity AS tcg_rarity, tc.types_json AS tcg_types_json, tc.variants_json AS tcg_finishes_json' + (tcg.artwork_enabled ? ', tc.image_base AS tcg_image' : ', NULL AS tcg_image') : '';
 	const tcgJoin = tcg ? 'LEFT JOIN tcg_cards tc ON tc.card_id=c.id' : '';
 
 	const collectionJoin = !preview && locals.user

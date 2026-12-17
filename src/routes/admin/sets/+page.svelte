@@ -1,4 +1,6 @@
 <script>
+  import PokemonArtwork from '$lib/components/PokemonArtwork.svelte';
+  import { logoImage } from '$lib/pokemon-art.js';
   import PhotoBulkReview from '$lib/components/PhotoBulkReview.svelte';
 	import ChecklistCleanupModal from '$lib/components/ChecklistCleanupModal.svelte';
   import PhotoFinder from '$lib/components/PhotoFinder.svelte'; // SETBOUND_PHOTO_FINDER_V1
@@ -362,9 +364,9 @@
 					enrichmentFilter === 'All enrichment' ||
 					(enrichmentFilter === 'Enriched' && Boolean(product.has_enrichment)) ||
 					(enrichmentFilter === 'Needs enrichment' && !product.has_enrichment) ||
-					(enrichmentFilter === 'Needs photo' && !product.image_key) ||
+					(enrichmentFilter === 'Needs photo' && !product.image_key && !product.tcg_logo) ||
 					(enrichmentFilter === 'Ready to go live' && !product.published &&
-						Boolean(product.has_enrichment) && Boolean(product.image_key) &&
+						Boolean(product.has_enrichment) && Boolean(product.image_key || product.tcg_logo) &&
 						Number(product.card_count || 0) > 0)
 				) &&
 				(
@@ -728,6 +730,7 @@
 				<div class="preview">
 					{#if product.image_key}
 						<img src={imageUrl(product)} alt="" />
+                    {:else if product.tcg_logo}<PokemonArtwork src={logoImage(product.tcg_logo)} label={product.name} kind="logo" />
 					{:else}
 						<span>{product.year}</span>
 					{/if}
@@ -752,6 +755,7 @@
             {/if}
             {#if product.image_key}
               <span class="status photo-ready">Photo ✓</span>
+            {:else if product.tcg_logo}<span class="status photo-ready">Auto logo ✓</span>
             {:else}
               <span class="status photo-missing">Needs photo</span>
             {/if}
@@ -797,7 +801,7 @@
 								required
 								onchange={(event) => event.currentTarget.form?.requestSubmit()}
 							/>
-							{product.image_key ? 'Replace image' : 'Add image'}
+							{product.image_key ? 'Replace image' : product.tcg_logo ? 'Override logo' : 'Add image'}
 						</label>
 					</form>
 

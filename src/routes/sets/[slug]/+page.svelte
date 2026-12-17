@@ -4,9 +4,33 @@
   import { readSetFilter } from '$lib/set-filter-url.js'; // SETBOUND_FILTER_URL_CONSOLIDATION_V2
 	import { getOwned, setOwned } from '$lib/client/collection.js';
   import BreakerNameExport from '$lib/components/BreakerNameExport.svelte';
+  import PokemonArtwork from '$lib/components/PokemonArtwork.svelte';
+  import { cardImage, logoImage } from '$lib/pokemon-art.js';
 
 	let { data } = $props();
 	const isTcg = $derived(Boolean(data.tcg));
+  const hasCardArtwork = $derived(isTcg && data.cards.some(card=>Boolean(card.tcg_image)));
+  const setLogo = $derived(isTcg ? logoImage(data.tcg.logo_url) : null);
+  let viewMode=$state('list');
+  let previewId=$state(null);
+  let previewDialog=$state();
+  const previewCard=$derived(data.cards.find(card=>card.id===previewId));
+  function openCard(card) {
+    if(!card.tcg_image || !previewDialog)return;
+    previewId=card.id;
+    if(!previewDialog.open)previewDialog.showModal();
+  }
+  function closeCard() {
+    previewDialog?.close();
+    previewId=null;
+  }
+  function shiftCard(direction) {
+    let index=previewIndex+direction;
+    while(index>=0&&index<visible.length) {
+      if(visible[index].tcg_image){previewId=visible[index].id;return;}
+      index+=direction;
+    }
+  }
 	let tcgRarity = $state('All rarities');
 	let tcgFinish = $state('All finishes');
 	const tcgRarities = $derived(['All rarities', ...[...new Set(data.cards.map(card => card.tcg_rarity || 'Unknown'))].sort()]);
@@ -52,7 +76,7 @@
 		return { subjects: ids.size, rookies, autographs, memorabilia, numbered };
 	});
 	const canonicalUrl = $derived('https://setbound.app/sets/' + data.product.slug);
-	const socialImage = $derived(data.product.image_key ? 'https://setbound.app/media/set/' + data.product.slug : null);
+	const socialImage = $derived(data.product.image_key ? 'https://setbound.app/media/set/' + data.product.slug : setLogo);
 
 	let active = $state('All');
   let parallelSection = $state('all');
@@ -64,6 +88,8 @@
   afterNavigate(({ to, from }) => {
     if (to?.url) query = readSetFilter(to.url);
     if (from?.url.pathname !== to?.url.pathname) {
+      closeCard();
+      viewMode='list';
       active = 'All';
       team = 'All teams';
       statusFilter = 'All cards';
@@ -121,6 +147,10 @@
 			(!query || `${collectorNumber(card)} ${card.card_number} ${card.subject_name} ${isTcg ? [card.tcg_rarity || '', ...(card.tcg_types || []), ...(card.tcg_finishes || [])].join(' ') : (card.affiliation_name + ' ' + (card.franchise_name || ''))} ${card.checklist_name}`.toLowerCase().includes(query.toLowerCase()))
 		);
 	}));
+
+  const previewIndex=$derived(visible.findIndex(card=>card.id===previewId));
+  const canPrevious=$derived(previewIndex>0 && visible.slice(0,previewIndex).some(card=>card.tcg_image));
+  const canNext=$derived(previewIndex>=0 && visible.slice(previewIndex+1).some(card=>card.tcg_image));
 
 	const visibleGroups = $derived.by(() => {
 		const map = new Map();
@@ -249,11 +279,15 @@
 		<aside class="hero-side">
 			{#if data.product.image_key}
 				<div class="artwork">
-					<img src={`/media/set/${data.product.slug}`} alt={`${data.product.year} ${data.product.name}`} />
+					{#if isTcg}
+            <PokemonArtwork src={data.preview?'/api/admin/products/artwork/'+data.product.slug:'/media/set/'+data.product.slug} fallbackSrc={setLogo} alt={fullProductTitle} label={data.product.name} lazy={false}/>
+          {:else}<img src={`/media/set/${data.product.slug}`} alt={`${data.product.year} ${data.product.name}`} />{/if}
 				</div>
+			{:else if setLogo}
+        <div class="artwork tcg-logo"><PokemonArtwork src={setLogo} alt={fullProductTitle+' logo'} label={data.product.name} kind="logo" lazy={false} /></div>
 			{/if}
 
-			{#if isTcg && !data.product.image_key}
+			{#if isTcg && !data.product.image_key && !setLogo}
 				<div class="tcg-set-metadata"><span>{data.tcg.series} · EN</span><strong>{data.cards.length.toLocaleString()} cards</strong><small>Numbered checklist with known foil variants</small></div>
 			{/if}
 			<div class="collection-progress">
@@ -468,6 +502,45 @@
 		</div>
 	{/if}
 
+  {#if hasCardArtwork}
+    <div class="view-toolbar">
+      <span>{visible.length.toLocaleString()} matching cards</span>
+      <div class="view-switch" role="group" aria-label="Checklist view">
+        <button type="button" class:chosen={viewMode==='list'} aria-pressed={viewMode==='list'} onclick={()=>viewMode='list'}>List</button>
+        <button type="button" class:chosen={viewMode==='gallery'} aria-pressed={viewMode==='gallery'} onclick={()=>viewMode='gallery'}>Gallery</button>
+      </div>
+    </div>
+  {/if}
+  {#if hasCardArtwork && viewMode==='gallery'}
+    <div class="tcg-gallery">
+      {#each visibleGroups as group (group.name)}
+        <section class="gallery-section">
+          {#if active==='All'}<div class="gallery-heading"><h3>{group.name} <small>{group.cards.length}</small></h3><button type="button" onclick={()=>chooseChecklist(group.name)}>View section →</button></div>{/if}
+          <div class="gallery-grid">
+            {#each group.cards as card (card.id)}
+              {@const status=cardStatus(card)}
+              <article class="gallery-card" class:owned={status==='owned'} class:wanted={status==='wanted'}>
+                {#if card.tcg_image}
+                  <button class="gallery-picture" type="button" aria-label={'Enlarge '+card.subject_name+' '+collectorNumber(card)} onclick={()=>openCard(card)}>
+                    <PokemonArtwork src={cardImage(card.tcg_image)} alt={card.subject_name+' #'+collectorNumber(card)} />
+                  </button>
+                {:else}<div class="gallery-picture"><PokemonArtwork label="Image unavailable"/></div>{/if}
+                <div class="gallery-info">
+                  <div class="gallery-number">#{collectorNumber(card)}</div>
+                  <strong>{card.subject_name}</strong>
+                  <small>{card.tcg_rarity||'Unknown rarity'}</small>
+                </div>
+                <div class="gallery-actions">
+                  <button type="button" class="have-action" class:selected={status==='owned'} aria-pressed={status==='owned'} disabled={data.preview||saving.has(String(card.id))} onclick={()=>setStatus(card.id,status==='owned'?null:'owned')}>{status==='owned'?'✓ Have':'Have'}</button>
+                  <button type="button" class="want-action" class:selected={status==='wanted'} aria-pressed={status==='wanted'} disabled={data.preview||saving.has(String(card.id))} onclick={()=>setStatus(card.id,status==='wanted'?null:'wanted')}>{status==='wanted'?'★ Want':'Want'}</button>
+                </div>
+              </article>
+            {/each}
+          </div>
+        </section>
+      {:else}<p class="gallery-empty">No matching cards. Try a different filter.</p>{/each}
+    </div>
+  {:else}
 	<div class="table-wrap">
 		<table>
 			<thead><tr><th class="action-col">Have</th><th class="action-col">Want</th><th>#</th><th>{isTcg ? 'Card' : 'Subject'}</th><th>{isTcg ? 'Rarity' : 'Affiliation'}</th><th>{isTcg ? 'Known finishes' : 'Tags'}</th></tr></thead>
@@ -481,10 +554,10 @@
 					{#each group.cards as card}
 						{@const status = cardStatus(card)}
 						<tr class:saving={saving.has(String(card.id))}>
-							<td class="action-col"><button class="track have" class:active={status === 'owned'} disabled={data.preview} onclick={() => setStatus(card.id, status === 'owned' ? null : 'owned')} aria-label="Toggle owned">{status === 'owned' ? '✓' : ''}</button></td>
-							<td class="action-col"><button class="track want" class:active={status === 'wanted'} disabled={data.preview} onclick={() => setStatus(card.id, status === 'wanted' ? null : 'wanted')} aria-label="Toggle wanted">{status === 'wanted' ? '★' : ''}</button></td>
+							<td class="action-col"><button class="track have" class:active={status === 'owned'} disabled={data.preview || saving.has(String(card.id))} onclick={() => setStatus(card.id, status === 'owned' ? null : 'owned')} aria-label="Toggle owned">{status === 'owned' ? '✓' : ''}</button></td>
+							<td class="action-col"><button class="track want" class:active={status === 'wanted'} disabled={data.preview || saving.has(String(card.id))} onclick={() => setStatus(card.id, status === 'wanted' ? null : 'wanted')} aria-label="Toggle wanted">{status === 'wanted' ? '★' : ''}</button></td>
 							<td class="number">{collectorNumber(card)}</td>
-							<td><strong>{#if card.profileSubjectLink}<a class="profile-link" href={`/subjects/${card.subject_id}`}>{card.subject_name}</a>{:else}{card.subject_name}{/if}</strong>{#if isTcg && card.tcg_types?.length}<small class="tcg-types">{card.tcg_types.join(' · ')}</small>{/if}</td>
+							<td><div class:tcg-list-cell={hasCardArtwork}>{#if hasCardArtwork && card.tcg_image}<button class="list-image" type="button" aria-label={'Enlarge '+card.subject_name+' '+collectorNumber(card)} onclick={()=>openCard(card)}><PokemonArtwork src={cardImage(card.tcg_image)} alt={card.subject_name+' #'+collectorNumber(card)}/></button>{:else if hasCardArtwork}<div class="list-image"><PokemonArtwork label="No image"/></div>{/if}<div><strong>{#if card.profileSubjectLink}<a class="profile-link" href={`/subjects/${card.subject_id}`}>{card.subject_name}</a>{:else}{card.subject_name}{/if}</strong>{#if isTcg && card.tcg_types?.length}<small class="tcg-types">{card.tcg_types.join(' · ')}</small>{/if}</div></div></td>
 							{#if isTcg}
 								<td>{card.tcg_rarity || 'Unknown'}</td>
 								<td><div class="tags tcg-tags">{#each card.tcg_finishes || [] as finish}<span class:foil={finish === 'Reverse holo' || finish === 'Holo'}>{finish}</span>{:else}<small class="muted">Not verified</small>{/each}</div></td>
@@ -496,8 +569,35 @@
 					{/each}
 				</tbody>
 			{/each}
+      {#if isTcg && !visible.length}<tbody><tr><td colspan="6">No matching cards. Try a different filter.</td></tr></tbody>{/if}
 		</table>
 	</div>
+  {/if}
+
+  {#if isTcg}
+    <dialog class="card-preview" bind:this={previewDialog} onclose={()=>previewId=null} aria-label="Card image preview"
+      onkeydown={(event)=>{if(event.key==='ArrowLeft'){event.preventDefault();shiftCard(-1);}else if(event.key==='ArrowRight'){event.preventDefault();shiftCard(1);}}}>
+      {#if previewCard}
+        {@const status=cardStatus(previewCard)}
+        <div class="preview-top"><span>Card preview</span><button type="button" class="close-preview" onclick={closeCard} aria-label="Close card preview">×</button></div>
+        <div class="preview-content">
+          <div class="preview-image"><PokemonArtwork src={cardImage(previewCard.tcg_image,true)} fallbackSrc={cardImage(previewCard.tcg_image)} alt={previewCard.subject_name+' #'+collectorNumber(previewCard)} lazy={false}/></div>
+          <div class="preview-info">
+            <span class="gallery-number">#{collectorNumber(previewCard)} · {previewCard.tcg_category}</span>
+            <h2>{previewCard.subject_name}</h2>
+            <p>{previewCard.tcg_rarity||'Unknown rarity'}{#if previewCard.tcg_types?.length} · {previewCard.tcg_types.join(' · ')}{/if}</p>
+            <div class="tags tcg-tags">{#each previewCard.tcg_finishes||[] as finish}<span class:foil={finish==='Reverse holo'||finish==='Holo'}>{finish}</span>{:else}<small>Finishes not verified</small>{/each}</div>
+            <div class="gallery-actions">
+              <button type="button" class="have-action" class:selected={status==='owned'} aria-pressed={status==='owned'} disabled={data.preview||saving.has(String(previewCard.id))} onclick={()=>setStatus(previewCard.id,status==='owned'?null:'owned')}>{status==='owned'?'✓ Have':'Have'}</button>
+              <button type="button" class="want-action" class:selected={status==='wanted'} aria-pressed={status==='wanted'} disabled={data.preview||saving.has(String(previewCard.id))} onclick={()=>setStatus(previewCard.id,status==='wanted'?null:'wanted')}>{status==='wanted'?'★ Want':'Want'}</button>
+            </div>
+            <small>Reference image. Card finish may differ.</small>
+          </div>
+        </div>
+        <div class="preview-nav"><button type="button" disabled={!canPrevious} onclick={()=>shiftCard(-1)}>← Previous</button><span>{previewIndex>=0?previewIndex+1:'—'} / {visible.length}</span><button type="button" disabled={!canNext} onclick={()=>shiftCard(1)}>Next →</button></div>
+      {/if}
+    </dialog>
+  {/if}
 
 	{#if !data.preview && data.relatedProducts?.length}
 		<section class="seo-related-checklists" aria-labelledby="related-checklists-title">
@@ -525,6 +625,38 @@
 {/if}
 
 <style>
+  .tcg-logo{aspect-ratio:16/9;min-height:120px;background:var(--soft)}
+  .view-toolbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.9rem 0;color:var(--muted);font-size:.8rem}
+  .view-switch{display:flex;border:1px solid var(--line);padding:3px;border-radius:.55rem;background:#fff}
+  .view-switch button{padding:.5rem 1rem;background:transparent;border:0;border-radius:.35rem;color:var(--muted);font:inherit;font-weight:750;cursor:pointer}
+  .view-switch .chosen{background:var(--ink);color:#fff}
+  .tcg-list-cell{display:flex;align-items:center;gap:.65rem}
+  .list-image{width:44px;flex:0 0 44px;aspect-ratio:245/337;overflow:hidden;background:var(--soft);border:0;padding:0;border-radius:.3rem}
+  button.list-image{cursor:zoom-in}
+  .tcg-gallery{display:grid;gap:1.6rem;padding-bottom:1rem}
+  .gallery-heading{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin:0 0 .65rem}
+  .gallery-heading h3{font-size:1.05rem;margin:0}.gallery-heading small{color:var(--muted);font-size:.75rem;font-weight:500}
+  .gallery-heading button{color:var(--blue);background:none;border:0;font-size:.75rem;font-weight:700;cursor:pointer}
+  .gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:.9rem}
+  .gallery-card{min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:.75rem;background:#fff;overflow:hidden;padding:.65rem;gap:.5rem}
+  .gallery-card.owned{border-color:var(--blue)}.gallery-card.wanted{border-color:var(--orange)}
+  .gallery-picture{width:100%;aspect-ratio:245/337;display:block;padding:0;border:0;border-radius:.45rem;overflow:hidden;background:var(--soft)}
+  button.gallery-picture{cursor:zoom-in;transition:transform .18s ease}button.gallery-picture:hover{transform:translateY(-2px)}
+  .gallery-info{display:grid;gap:.25rem;min-width:0;flex:1}.gallery-info strong{font-size:.86rem;line-height:1.3;overflow-wrap:anywhere}.gallery-info small,.gallery-number{font-size:.7rem;color:var(--muted)}
+  .gallery-actions{display:flex;gap:.35rem;margin-top:.2rem}.gallery-actions button{flex:1;background:#fff;border:1px solid var(--line);border-radius:.4rem;padding:.48rem .22rem;cursor:pointer;font-size:.72rem;font-weight:750;color:var(--ink)}
+  .gallery-actions .have-action.selected{background:var(--blue);border-color:var(--blue);color:white}.gallery-actions .want-action.selected{background:var(--orange);border-color:var(--orange);color:white}
+  .gallery-actions button:disabled,.preview-nav button:disabled{opacity:.5;cursor:not-allowed}
+  .gallery-empty{color:var(--muted);padding:1rem;text-align:center}
+  .card-preview{border:1px solid var(--line);border-radius:1rem;background:#fff;color:var(--ink);padding:1.1rem;width:min(680px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);box-sizing:border-box;overflow:auto}
+  .card-preview::backdrop{background:rgba(21,34,46,.72)}
+  .preview-top,.preview-nav{display:flex;justify-content:space-between;align-items:center;gap:.7rem;color:var(--muted);font-size:.77rem}
+  .close-preview{border:0;background:var(--soft);color:var(--ink);width:36px;height:36px;border-radius:50%;font-size:1.45rem;line-height:1;cursor:pointer}
+  .preview-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr);align-items:center;gap:1rem;padding:1rem 0}
+  .preview-image{aspect-ratio:245/337;max-height:60dvh;border-radius:.7rem;overflow:hidden;background:var(--soft)}
+  .preview-info{display:grid;gap:.7rem;min-width:0}.preview-info h2{font-size:clamp(1.3rem,3vw,2rem);line-height:1.1;margin:0;overflow-wrap:anywhere}.preview-info p{color:var(--muted);font-size:.8rem;margin:0}.preview-info>small{color:var(--muted);font-size:.7rem}
+  .preview-nav{border-top:1px solid var(--line);padding-top:.8rem}.preview-nav button{border:1px solid var(--line);border-radius:.4rem;background:white;padding:.45rem .6rem;cursor:pointer;font:inherit;color:var(--ink)}
+  @media(max-width:540px){.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.gallery-card{padding:.42rem}.gallery-actions button{font-size:.67rem}.preview-content{grid-template-columns:1fr}.preview-image{max-height:44dvh;width:min(100%,32dvh);margin:auto}.card-preview{padding:.75rem}.gallery-info strong{font-size:.8rem}}
+
   .tcg-set-metadata{background:var(--soft);border:1px solid var(--line);border-radius:.75rem;padding:1.25rem;display:grid;gap:.35rem}.tcg-set-metadata span,.tcg-set-metadata small{font-size:.75rem;color:var(--muted)}.tcg-set-metadata strong{font-family:var(--display);font-size:1.6rem;letter-spacing:-.04em}.tcg-types{display:block;font-size:.7rem;color:var(--muted);margin-top:.25rem}.tags.tcg-tags{flex-wrap:wrap}.tcg-tags .foil{background:#e7eef5;color:#3b5670}.filters.tcg-filters{grid-template-columns:minmax(180px,1fr) minmax(150px,220px) minmax(132px,190px) 160px}@media(max-width:1050px){.filters.tcg-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.filters.tcg-filters{grid-template-columns:1fr}}
 
   .seo-checklist-overview{border-block:1px solid var(--line);padding:1rem 0;margin:.25rem 0 1rem}

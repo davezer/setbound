@@ -10,10 +10,11 @@ export async function load({ platform, url }) {
     const like=`%${q}%`;
     const [sets,subjects,affiliations,cards]=await Promise.all([
       database.prepare(`
-        SELECT p.slug,p.year,p.name,p.image_key,m.name manufacturer_name,s.name sport_name,COUNT(c.id) card_count
+        SELECT p.slug,p.year,p.name,p.image_key,CASE WHEN t.artwork_enabled=1 THEN t.logo_url END AS tcg_logo,m.name manufacturer_name,s.name sport_name,COUNT(c.id) card_count
         FROM products p
         JOIN manufacturers m ON m.id=p.manufacturer_id
         JOIN sports s ON s.id=p.sport_id
+        LEFT JOIN tcg_products t ON t.product_id=p.id
         LEFT JOIN cards c ON c.product_id=p.id
         WHERE p.published=1 AND (p.name LIKE ? OR m.name LIKE ? OR s.name LIKE ? OR CAST(p.year AS TEXT) LIKE ? OR p.slug LIKE ? OR s.slug LIKE ?)
         GROUP BY p.id ORDER BY p.year DESC,p.name LIMIT 12

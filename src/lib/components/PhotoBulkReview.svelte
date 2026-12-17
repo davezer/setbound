@@ -9,7 +9,7 @@
   let message = $state('');
   let saving = $state(null);
   let chosen = $state({});
-  const pending = $derived(products.filter(p => includeExisting || !p.image_key));
+  const pending = $derived(products.filter(p => includeExisting || (!p.image_key && !p.tcg_logo)));
   const remaining = $derived(pending.filter(p => !rows.some(r => Number(r.id) === Number(p.id))));
   const found = $derived(rows.filter(r => r.candidates?.length).length);
   const approved = $derived(rows.filter(r => r.saved).length);

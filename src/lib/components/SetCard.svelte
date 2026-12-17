@@ -1,16 +1,20 @@
 <script>
 	import { productDisplayName, productDisplayTitle } from '$lib/product-display.js';
 
+	import { setArtwork } from '$lib/pokemon-art.js';
+	import PokemonArtwork from '$lib/components/PokemonArtwork.svelte';
 	let { set } = $props();
 
-	const imageSrc = $derived(set.image_key ? `/media/set/${set.slug}` : null);
+	const imageSrc = $derived(setArtwork(set));
 	const displayName = $derived(productDisplayName(set.name, set.year));
 	const displayTitle = $derived(productDisplayTitle(set.name, set.year));
 </script>
 
 <a class="set-card" href={`/sets/${set.slug}`}>
 	<div class="art" class:has-image={!!imageSrc}>
-		{#if imageSrc}
+		{#if imageSrc && !set.image_key}
+			<PokemonArtwork src={imageSrc} alt={displayTitle+' logo'} label={displayTitle} kind="logo" />
+		{:else if imageSrc}
 			<img src={imageSrc} alt={displayTitle} loading="lazy" />
 		{:else}
 			<div class="fallback" aria-hidden="true">

@@ -2,15 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync,readdirSync } from 'node:fs';
 import { PILOT_SETS,apiCard,validatePilotPack,validatePilotSet,pilotTitle,pilotSummary,subjectKey } from '../src/lib/pokemon-pilot.js';
-import { importPilotSet,importedPilotSets } from '../src/lib/server/pokemon-import.js';
+import { importPilotSet,importedPilotSets,setPilotArtworkEnabled } from '../src/lib/server/pokemon-import.js';
+import { assetBase, cardImage, logoImage, setArtwork } from '../src/lib/pokemon-art.js';
 let DatabaseSync;
 try { ({DatabaseSync}=await import('node:sqlite')); }catch{}
+const abstractAsset=id=>'https://assets.tcgdex.net/en/sv/'+id;
 const sample=id=>({
   id,language:'en',name:'Fixture',series:'Fixture series',releaseDate:'2025-01-01',
-  officialCount:2,sourceTotal:3,fetchedAt:'2026-12-17T11:00:00Z',
+  logo:abstractAsset(id)+'/logo',officialCount:2,sourceTotal:3,fetchedAt:'2026-12-17T11:00:00Z',
   cards:[
-    {id:id+'-001',number:'001',name:'Pikachu',category:'Pokémon',rarity:'Common',types:['Lightning'],finishes:['Standard','Reverse holo']},
-    {id:id+'-002',number:'002',name:"A Trainer's Card",category:'Trainer',rarity:null,types:[],finishes:[]},
+    {id:id+'-001',number:'001',image:abstractAsset(id)+'/001',name:'Pikachu',category:'Pokémon',rarity:'Common',types:['Lightning'],finishes:['Standard','Reverse holo']},
+    {id:id+'-002',number:'002',image:abstractAsset(id)+'/002',name:"A Trainer's Card",category:'Trainer',rarity:null,types:[],finishes:[]},
     {id:id+'-003',number:'003',name:'Energy',category:'Energy',rarity:'Rare',types:[],finishes:['Holo']}
   ]
 });
@@ -80,6 +82,8 @@ test('real schema: five draft imports, stable IDs, namespaced subjects, no sport
     const count=(sql)=>Number(db.prepare(sql).get().n);
     assert.equal((await importedPilotSets(d1)).length,5);
     assert.equal(count('SELECT COUNT(*) n FROM tcg_cards'),15);
+    assert.equal(count('SELECT COUNT(*) n FROM tcg_cards WHERE image_base IS NOT NULL'),0);
+    assert.equal(count('SELECT COUNT(*) n FROM tcg_products WHERE artwork_enabled=1'),0);
     assert.equal(count('SELECT COUNT(*) n FROM tcg_products'),5);
     assert.equal(count('SELECT COUNT(*) n FROM products WHERE published=1'),1);
     assert.equal(count("SELECT COUNT(*) n FROM subjects WHERE name='Pikachu'"),2);
@@ -122,13 +126,97 @@ test('set detail loader: sports queries unchanged and TCG preview returns metada
     const sports=await load({platform:{},params:{slug:'sports-fixture'},locals:{},url:new URL('https://setbound.app/sets/sports-fixture')});
     assert.equal(sports.cards.length,1);assert.equal(sports.tcg,null);
     assert.equal(queries.some(sql=>sql.includes('tcg_')),false);
-    const result=await importPilotSet(d1,sample('sv01'));
+    const result=await importPilotSet(d1,sample('sv01'),false,true);
     await assert.rejects(load({platform:{},params:{slug:result.slug},locals:{},url:new URL('https://setbound.app/sets/'+result.slug)}),e=>e.status===404);
     const preview=await load({platform:{},params:{slug:result.slug},locals:{isAdmin:true},url:new URL('https://setbound.app/admin/sets/preview/'+result.slug)});
     assert.equal(preview.preview,true);assert.equal(preview.tcg.official_count,2);
-    assert.equal(preview.cards.length,3);assert.deepEqual(preview.cards[0].tcg_finishes,['Standard','Reverse holo']);
+    assert.equal(preview.cards.length,3);assert.equal(preview.tcg.logo_url,abstractAsset('sv01')+'/logo');assert.equal(preview.cards[0].tcg_image,abstractAsset('sv01')+'/001');assert.deepEqual(preview.cards[0].tcg_finishes,['Standard','Reverse holo']);
     db.prepare('UPDATE products SET published=1 WHERE id=?').run(result.id);
     const published=await load({platform:{},params:{slug:result.slug},locals:{},url:new URL('https://setbound.app/sets/'+result.slug)});
     assert.equal(published.preview,false);assert.equal(published.cards.length,3);
+    await setPilotArtworkEnabled(d1,'sv01',false);
+    const hidden=await load({platform:{},params:{slug:result.slug},locals:{},url:new URL('https://setbound.app/sets/'+result.slug)});
+    assert.equal(hidden.tcg.logo_url,null);
+    assert.equal(hidden.cards[0].tcg_image,null);
+  }finally{db.close();}
+});
+
+
+test('image URI validation and format selection reject foreign hosts and mismatched identities',()=>{
+  const good=abstractAsset('sv03.5');
+  assert.equal(assetBase(good+'/006','sv03.5','6'),good+'/006');
+  assert.equal(assetBase(good+'/logo','sv03.5'),good+'/logo');
+  assert.equal(assetBase(good+'/005','sv03.5','006'),null);
+  assert.equal(assetBase(good+'/006?x=1','sv03.5','006'),null);
+  assert.equal(assetBase(good.replace('assets.tcgdex.net','assets.tcgdex.net.example.com')+'/006','sv03.5','006'),null);
+  assert.equal(assetBase(good+'/006','sv01','006'),null);
+  assert.equal(assetBase(good+'/..','sv03.5','006'),null);
+  assert.equal(cardImage(good+'/006'),good+'/006/low.webp');
+  assert.equal(cardImage(good+'/006',true),good+'/006/high.webp');
+  assert.equal(logoImage(good+'/logo'),good+'/logo.webp');
+  assert.equal(setArtwork({slug:'fixture',image_key:'manual.webp',tcg_logo:good+'/logo'}),'/media/set/fixture');
+  assert.equal(setArtwork({slug:'fixture',tcg_logo:good+'/logo'}),good+'/logo.webp');
+  const rejected=sample('sv01');rejected.cards[0].image='https://evil.invalid/a';rejected.logo=good+'/logo';
+  const normalized=validatePilotSet(rejected);
+  assert.equal(normalized.cards[0].image,null);
+  assert.equal(normalized.logo,null);
+});
+
+test('image-only backfill preserves card IDs, collection, manual image and publication; toggle is reversible',{skip:!DatabaseSync},async()=>{
+  const {db,d1}=fixture();
+  try {
+    const before=await importPilotSet(d1,sample('sv03.5'));
+    const cards=()=>db.prepare('SELECT c.id,c.card_number,c.subject_id FROM cards c WHERE c.product_id=? ORDER BY c.id').all(before.id);
+    const original=cards();
+    db.prepare('UPDATE products SET published=1,image_key=? WHERE id=?').run('sets/manual.webp',before.id);
+    db.prepare("INSERT INTO collection_cards(user_id,card_id,status) SELECT id,?,'wanted' FROM users LIMIT 1").run(original[0].id);
+    const updated=await importPilotSet(d1,sample('sv03.5'),false,true);
+    assert.equal(updated.status,'updated');assert.equal(updated.id,before.id);assert.equal(updated.published,true);
+    assert.equal(updated.image_count,2);assert.equal(updated.artwork_enabled,true);
+    assert.deepEqual(cards(),original);
+    assert.equal(db.prepare('SELECT image_key FROM products WHERE id=?').get(before.id).image_key,'sets/manual.webp');
+    assert.equal(db.prepare('SELECT status FROM collection_cards WHERE card_id=?').get(original[0].id).status,'wanted');
+    const repeat=await importPilotSet(d1,sample('sv03.5'),false,true);
+    assert.equal(repeat.image_count,2);
+    const partial=sample('sv03.5');
+    partial.cards[0].image=null;
+    const retained=await importPilotSet(d1,partial,false,true);
+    assert.equal(retained.image_count,2);
+    const disabled=await setPilotArtworkEnabled(d1,'sv03.5',false);
+    assert.equal(disabled.artwork_enabled,false);assert.equal(disabled.image_count,2);
+    const enabled=await setPilotArtworkEnabled(d1,'sv03.5',true);
+    assert.equal(enabled.artwork_enabled,true);
+    assert.equal((await importedPilotSets(d1))[0].image_count,2);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM collection_cards').get().n,2);
+    assert.deepEqual(cards(),original);
+  }finally{db.close();}
+});
+
+test('browse and search loaders expose published approved set logos without affecting manual image keys',{skip:!DatabaseSync},async()=>{
+  const {db,d1}=fixture();
+  try{
+    const first=await importPilotSet(d1,sample('sv01'),false,true);
+    const second=await importPilotSet(d1,sample('sv03.5'),false,true);
+    db.prepare('UPDATE products SET published=1,image_key=? WHERE id=?').run('manual.webp',first.id);
+    const run=(p,context)=>{
+      const source=readFileSync(new URL('../src/routes/'+p,import.meta.url),'utf8').split('export const actions')[0].replace(/^import .*$/gm,'').replace('export async function load','async function load');
+      const load=new Function('db','error','redirect','productDisplayName',source+'\nreturn load;')(()=>d1,(status,message)=>({status,message}),(status,location)=>({status,location}),(name,year)=>name.replace(new RegExp('^'+year+' '),''));
+      return load({platform:{},locals:{},url:new URL('https://setbound.app/sets'),...context});
+    };
+    const browse=await run('sets/+page.server.js');
+    assert.equal(browse.categories.find(x=>x.slug==='pokemon').previews.length,1);
+    assert.equal(browse.categories.find(x=>x.slug==='pokemon').previews[0].tcg_logo,abstractAsset('sv01')+'/logo');
+    const category=await run('sets/sport/[sport]/+page.server.js',{params:{sport:'pokemon'}});
+    assert.equal(category.sets.length,1);assert.equal(category.sets[0].image_key,'manual.webp');
+    const manage=await run('admin/sets/+page.server.js');
+    assert.equal(manage.products.find(x=>x.slug===first.slug).tcg_logo,abstractAsset('sv01')+'/logo');
+    const home=await run('+page.server.js');
+    assert.equal(home.recent.find(x=>x.slug===first.slug).tcg_logo,abstractAsset('sv01')+'/logo');
+    assert.equal(home.recent.some(x=>x.slug===second.slug),false);
+    const search=await run('search/+page.server.js',{url:new URL('https://setbound.app/search?q=pokemon')});
+    assert.equal(search.sets.length,1);assert.equal(search.sets[0].tcg_logo,abstractAsset('sv01')+'/logo');
+    await setPilotArtworkEnabled(d1,'sv01',false);
+    const after=await run('sets/sport/[sport]/+page.server.js',{params:{sport:'pokemon'}});
+    assert.equal(after.sets[0].tcg_logo,null);assert.equal(after.sets[0].image_key,'manual.webp');
   }finally{db.close();}
 });

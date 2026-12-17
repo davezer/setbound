@@ -8,6 +8,7 @@ export async function load({ platform }) {
 	const database = db(platform);
 	const result = await database.prepare(`
     SELECT p.id, p.slug, p.year, p.name, p.image_key, p.release_date,
+           CASE WHEN t.artwork_enabled=1 THEN t.logo_url END AS tcg_logo,
            p.product_notes, p.published,
            CASE WHEN NULLIF(TRIM(COALESCE(p.product_notes,'')),'') IS NOT NULL THEN 1 ELSE 0 END AS has_product_details,
            CASE WHEN LENGTH(TRIM(COALESCE(p.product_notes,''))) > 0 OR EXISTS (
@@ -29,6 +30,7 @@ export async function load({ platform }) {
     FROM products p
     JOIN manufacturers m ON m.id=p.manufacturer_id
     JOIN sports s ON s.id=p.sport_id
+    LEFT JOIN tcg_products t ON t.product_id=p.id
     ORDER BY p.year DESC,p.name
   `).all();
 

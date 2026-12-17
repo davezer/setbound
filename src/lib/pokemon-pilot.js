@@ -1,3 +1,4 @@
+import { assetBase } from './pokemon-art.js';
 // The first pilot is intentionally English-language and limited to these expansions.
 export const PILOT_SETS = [
   { id: 'sv01', title: 'Scarlet & Violet', slug: 'pokemon-scarlet-and-violet' },
@@ -51,7 +52,7 @@ export function apiCard(card, setId, brief) {
   const number=string(String(brief.localId ?? ''),32,'collector number');
   if((detailsNumber!==number && !(/^\d+$/.test(detailsNumber)&&/^\d+$/.test(number)&&Number(detailsNumber)===Number(number))) || string(card.name,160,'card name')!==string(brief.name,160,'card name')) throw Error('Set list and card details disagree: '+id);
   return {
-    id, number, name: string(card.name,160,'card name'),
+    id, number, image: assetBase(brief.image, setId, number) || assetBase(card.image, setId, number), name: string(card.name,160,'card name'),
     category: apiCategory(card.category),
     rarity: card.rarity == null || card.rarity === '' ? null : string(card.rarity,80,'rarity'),
     types: card.types == null ? [] : strings(card.types,8,40,'card type'),
@@ -82,16 +83,16 @@ export function validatePilotSet(raw) {
     const category=apiCategory(card.category);
     const finishes=strings(card.finishes,FINISHES.length,40,'finish');
     if(finishes.some(label=>!FINISHES.some(([,known])=>known===label))) throw Error('Unknown finish for '+id);
-    return {id,number,name:string(card.name,160,'card name'),category,
+    return {id,number,image:assetBase(card.image,config.id,number),name:string(card.name,160,'card name'),category,
       rarity: card.rarity==null||card.rarity===''?null:string(card.rarity,80,'rarity'),
       types:strings(card.types,8,40,'type'),finishes};
   });
   // A mismatch is surfaced for review; it is never silently padded or called a complete master set.
-  return {id:config.id,language:'en',name,series,releaseDate,officialCount,sourceTotal,fetchedAt,cards};
+  return {id:config.id,language:'en',name,series,releaseDate,officialCount,sourceTotal,fetchedAt,logo:assetBase(raw.logo,config.id),cards};
 }
 
 export function validatePilotPack(pack) {
-  if(pack?.version!==1||!Array.isArray(pack.sets)||pack.sets.length!==PILOT_SETS.length) throw Error('Expected the five-set Pokémon pilot data file (version 1).');
+  if(![1,2].includes(pack?.version)||!Array.isArray(pack.sets)||pack.sets.length!==PILOT_SETS.length) throw Error('Expected the five-set Pokémon pilot data file (version 1 or 2).');
   const sets=pack.sets.map(validatePilotSet);
   if(new Set(sets.map(set=>set.id)).size!==PILOT_SETS.length) throw Error('An expansion is duplicated or missing.');
   return sets;
