@@ -15,9 +15,9 @@ export async function load({ platform, url }) {
         JOIN manufacturers m ON m.id=p.manufacturer_id
         JOIN sports s ON s.id=p.sport_id
         LEFT JOIN cards c ON c.product_id=p.id
-        WHERE p.published=1 AND (p.name LIKE ? OR m.name LIKE ? OR s.name LIKE ? OR CAST(p.year AS TEXT) LIKE ?)
+        WHERE p.published=1 AND (p.name LIKE ? OR m.name LIKE ? OR s.name LIKE ? OR CAST(p.year AS TEXT) LIKE ? OR p.slug LIKE ? OR s.slug LIKE ?)
         GROUP BY p.id ORDER BY p.year DESC,p.name LIMIT 12
-      `).bind(like,like,like,like).all(),
+      `).bind(like,like,like,like,like,like).all(),
 
       database.prepare(`
         SELECT sub.id,sub.name,COUNT(c.id) card_count,COUNT(DISTINCT c.product_id) set_count
@@ -38,7 +38,7 @@ export async function load({ platform, url }) {
       `).bind(like).all(),
 
       database.prepare(`
-        SELECT c.id,c.card_number,sub.name subject_name,COALESCE(a.name,'NIL') affiliation_name,
+        SELECT c.id,c.card_number,sub.name subject_name,sub.subject_type,COALESCE(a.name,'NIL') affiliation_name,
           p.year,p.name product_name,p.slug,m.name manufacturer_name,cl.name checklist_name
         FROM cards c
         JOIN subjects sub ON sub.id=c.subject_id
@@ -70,3 +70,4 @@ export async function load({ platform, url }) {
     return {q,sets:[],subjects:[],affiliations:[],cards:[]};
   }
 }
+

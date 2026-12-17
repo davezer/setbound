@@ -18,6 +18,7 @@ export async function load({ platform, params, locals, url }) {
 			p.*,
 			m.name AS manufacturer_name,
 			s.name AS sport_name,
+			s.slug AS sport_slug,
 			src.original_filename,
 			src.source_url,
 			src.imported_at
@@ -47,6 +48,13 @@ export async function load({ platform, params, locals, url }) {
 	// Keep the canonical DB value intact, but expose the collector-facing
 	// name to the public page without a duplicated year prefix.
 	product.name = productDisplayName(product.name, product.year);
+
+	// Pokémon pilot details are additive and queried only for Pokémon products.
+	const tcg = product.sport_slug === 'pokemon'
+		? await database.prepare('SELECT series,language,official_count,source_total FROM tcg_products WHERE product_id=?').bind(product.id).first()
+		: null;
+	const tcgSelect = tcg ? ', tc.category AS tcg_category, tc.rarity AS tcg_rarity, tc.types_json AS tcg_types_json, tc.variants_json AS tcg_finishes_json' : '';
+	const tcgJoin = tcg ? 'LEFT JOIN tcg_cards tc ON tc.card_id=c.id' : '';
 
 	const collectionJoin = !preview && locals.user
 		? `LEFT JOIN collection_cards uc ON uc.card_id = c.id AND uc.user_id = ${Number(locals.user.id)}`
@@ -89,11 +97,13 @@ export async function load({ platform, params, locals, url }) {
 				COALESCE(c.affiliation_label, a.name, 'NIL') AS affiliation_name,
 				COALESCE(a.name, 'NIL') AS franchise_name,
 				cl.name AS checklist_name
+				${tcgSelect}
 				${collectionSelect}
 			FROM cards c
 			JOIN subjects sub ON sub.id = c.subject_id
 			JOIN checklists cl ON cl.id = c.checklist_id
 			LEFT JOIN affiliations a ON a.id = c.affiliation_id
+			${tcgJoin}
 			${collectionJoin}
 			WHERE c.product_id = ?
 			ORDER BY cl.sort_order, c.sort_key, c.card_number
@@ -197,6 +207,7 @@ export async function load({ platform, params, locals, url }) {
         canExport: Boolean(locals.isAdmin || locals.user?.is_admin || locals.user?.is_breaker),
 		preview,
 		product,
+		tcg,
 		relatedProducts,
 		formats: formats.results || [],
 		oddsSource: oddsSource || null,
@@ -209,6 +220,7 @@ export async function load({ platform, params, locals, url }) {
 		})),
 		cards: (cards.results || []).map((card) => ({
 			...card,
+			...(tcg ? { tcg_types: safeJson(card.tcg_types_json), tcg_finishes: safeJson(card.tcg_finishes_json) } : {}),
 			profileSubjectLink: !preview && eligiblePlayers.has(Number(card.subject_id)),
 			profileTeamLink: !preview && eligibleTeams.has(Number(card.affiliation_id))
 		})),
@@ -224,3 +236,4 @@ function safeJson(value) {
 		return [];
 	}
 }
+

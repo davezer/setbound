@@ -1,0 +1,134 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync,readdirSync } from 'node:fs';
+import { PILOT_SETS,apiCard,validatePilotPack,validatePilotSet,pilotTitle,pilotSummary,subjectKey } from '../src/lib/pokemon-pilot.js';
+import { importPilotSet,importedPilotSets } from '../src/lib/server/pokemon-import.js';
+let DatabaseSync;
+try { ({DatabaseSync}=await import('node:sqlite')); }catch{}
+const sample=id=>({
+  id,language:'en',name:'Fixture',series:'Fixture series',releaseDate:'2025-01-01',
+  officialCount:2,sourceTotal:3,fetchedAt:'2026-12-17T11:00:00Z',
+  cards:[
+    {id:id+'-001',number:'001',name:'Pikachu',category:'Pokémon',rarity:'Common',types:['Lightning'],finishes:['Standard','Reverse holo']},
+    {id:id+'-002',number:'002',name:"A Trainer's Card",category:'Trainer',rarity:null,types:[],finishes:[]},
+    {id:id+'-003',number:'003',name:'Energy',category:'Energy',rarity:'Rare',types:[],finishes:['Holo']}
+  ]
+});
+test('validates distinct cards, official totals and known finish flags without guessing',()=>{
+  const values=PILOT_SETS.map(x=>sample(x.id));
+  assert.equal(validatePilotPack({version:1,sets:values}).length,5);
+  const normalized=validatePilotSet(values[0]);
+  assert.deepEqual(pilotSummary(normalized),{listed:3,expected:3,mismatch:false,unknownRarities:1,unknownFinishes:1,reverse:1,holo:1,beyondOfficial:1});
+  assert.equal(subjectKey(normalized.cards[0]),'pokemon:pokémon:pikachu');
+  assert.equal(pilotTitle(normalized).slug,'2025-pokemon-scarlet-and-violet');
+  assert.throws(()=>validatePilotSet({...values[0],language:'jp'}));
+  assert.throws(()=>validatePilotSet({...values[0],cards:[...values[0].cards,{...values[0].cards[0],id:'sv01-1',number:'1'}]}),/Duplicate/);
+  const detail=apiCard({id:'sv01-001',localId:1,name:'Pikachu',category:'Pokemon',set:{id:'sv01'},types:['Lightning'],variants:{normal:true,holo:false,reverse:true}},
+    'sv01',{id:'sv01-001',localId:'001',name:'Pikachu'});
+  assert.equal(detail.number,'001');
+  assert.deepEqual(detail.finishes,['Standard','Reverse holo']);
+  assert.equal(detail.rarity,null);
+});
+
+function fixture() {
+  const db=new DatabaseSync(':memory:');
+  const migrations=new URL('../migrations/',import.meta.url);
+  for(const name of readdirSync(migrations).filter(n=>n.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(name,migrations),'utf8'));
+  db.exec(`
+    INSERT OR IGNORE INTO sports(name,slug,sort_order) VALUES('Baseball','baseball',1);
+    INSERT OR IGNORE INTO manufacturers(name,slug) VALUES('Topps','topps');
+    INSERT INTO subjects(name,normalized_name) VALUES('Pikachu','pikachu');
+    INSERT INTO products(sport_id,manufacturer_id,year,name,slug,published)
+      SELECT s.id,m.id,2025,'2025 Sports fixture','sports-fixture',1 FROM sports s,manufacturers m WHERE s.slug='baseball' AND m.slug='topps';
+    INSERT INTO checklists(product_id,name,slug) SELECT id,'Base','base' FROM products WHERE slug='sports-fixture';
+    INSERT INTO cards(product_id,checklist_id,subject_id,card_number,sort_key)
+      SELECT p.id,cl.id,sub.id,'1','1' FROM products p JOIN checklists cl ON cl.product_id=p.id CROSS JOIN subjects sub WHERE p.slug='sports-fixture' AND sub.normalized_name='pikachu';
+    INSERT INTO users(email,password_hash,password_salt) VALUES('test@example.invalid','test','test');
+    INSERT INTO collection_cards(user_id,card_id,status)
+      SELECT u.id,c.id,'owned' FROM users u CROSS JOIN cards c JOIN products p ON p.id=c.product_id WHERE p.slug='sports-fixture';
+  `);
+  const queries=[];
+  function statement(sql,params=[]){
+    const prepared=db.prepare(sql);
+    return {
+      bind(...args){return statement(sql,args);},
+      async first(){return prepared.get(...params)||null;},
+      async all(){return {results:prepared.all(...params)};},
+      syncRun(){return {success:true,meta:{changes:prepared.run(...params).changes}};}
+    };
+  }
+  const d1={
+    prepare(sql){queries.push(sql);return statement(sql);},
+    async batch(stmts){
+      db.exec('BEGIN');
+      try{const results=stmts.map(s=>s.syncRun());db.exec('COMMIT');return results;}
+      catch(error){db.exec('ROLLBACK');throw error;}
+    }
+  };
+  return {db,d1,queries};
+}
+
+test('real schema: five draft imports, stable IDs, namespaced subjects, no sport flags or replacement', {skip:!DatabaseSync},async()=>{
+  const {db,d1}=fixture();
+  try{
+    for(const config of PILOT_SETS){
+      const first=await importPilotSet(d1,sample(config.id));
+      assert.equal(first.status,'imported');assert.equal(first.cards,3);assert.equal(first.published,false);
+      const retry=await importPilotSet(d1,sample(config.id));
+      assert.equal(retry.status,'existing');assert.equal(retry.id,first.id);
+    }
+    const count=(sql)=>Number(db.prepare(sql).get().n);
+    assert.equal((await importedPilotSets(d1)).length,5);
+    assert.equal(count('SELECT COUNT(*) n FROM tcg_cards'),15);
+    assert.equal(count('SELECT COUNT(*) n FROM tcg_products'),5);
+    assert.equal(count('SELECT COUNT(*) n FROM products WHERE published=1'),1);
+    assert.equal(count("SELECT COUNT(*) n FROM subjects WHERE name='Pikachu'"),2);
+    assert.equal(count('SELECT COUNT(*) n FROM collection_cards'),1);
+    assert.equal(count('SELECT COUNT(*) n FROM cards c JOIN tcg_cards t ON t.card_id=c.id WHERE c.rookie OR c.autograph OR c.memorabilia OR c.affiliation_id IS NOT NULL'),0);
+    const product=db.prepare('SELECT product_id FROM tcg_products LIMIT 1').get().product_id;
+    db.prepare('DELETE FROM products WHERE id=?').run(product);
+    assert.equal(count('SELECT COUNT(*) n FROM tcg_cards'),12);
+    assert.equal(count("SELECT COUNT(*) n FROM subjects WHERE name='Pikachu'"),2);
+    assert.equal(count('SELECT COUNT(*) n FROM collection_cards'),1);
+  }finally{db.close();}
+});
+
+test('mismatches need acknowledgment, slug collisions and atomic batch failure do not damage existing records',{skip:!DatabaseSync},async()=>{
+  const {db,d1}=fixture();
+  try{
+    await assert.rejects(importPilotSet(d1,{...sample('sv01'),sourceTotal:4}),/count differs/);
+    const title=pilotTitle(sample('sv01'));
+    db.prepare("INSERT INTO products(sport_id,manufacturer_id,year,name,slug,published) SELECT sport_id,manufacturer_id,year,'Collision',?,1 FROM products WHERE slug='sports-fixture'").run(title.slug);
+    await assert.rejects(importPilotSet(d1,sample('sv01')),/already exists/);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM sources').get().n,0);
+    db.prepare('DELETE FROM products WHERE slug=?').run(title.slug);
+    db.exec("CREATE TRIGGER refuse_tcg_card BEFORE INSERT ON tcg_cards BEGIN SELECT RAISE(ABORT,'fixture rollback'); END;");
+    await assert.rejects(importPilotSet(d1,sample('sv01')),/fixture rollback/);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM tcg_products').get().n,0);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM sources').get().n,0);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM cards').get().n,1);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM collection_cards').get().n,1);
+  }finally{db.close();}
+});
+
+test('set detail loader: sports queries unchanged and TCG preview returns metadata',{skip:!DatabaseSync},async()=>{
+  const {db,d1,queries}=fixture();
+  try{
+    const source=readFileSync(new URL('../src/routes/sets/[slug]/+page.server.js',import.meta.url),'utf8')
+      .replace(/^import .*$/gm,'').replace('export async function load','async function load');
+    const load=new Function('error','redirect','db','lookupLegacyRedirect','productDisplayName','legacySetFilterLocation','eligibleProfiles',source+'\nreturn load;')(
+      (status,message)=>({status,message}),(status,location)=>({status,location}),()=>d1,async()=>null,(name,year)=>name.replace(new RegExp('^'+year+' '),''),()=>null,{players:[],teams:[]});
+    queries.length=0;
+    const sports=await load({platform:{},params:{slug:'sports-fixture'},locals:{},url:new URL('https://setbound.app/sets/sports-fixture')});
+    assert.equal(sports.cards.length,1);assert.equal(sports.tcg,null);
+    assert.equal(queries.some(sql=>sql.includes('tcg_')),false);
+    const result=await importPilotSet(d1,sample('sv01'));
+    await assert.rejects(load({platform:{},params:{slug:result.slug},locals:{},url:new URL('https://setbound.app/sets/'+result.slug)}),e=>e.status===404);
+    const preview=await load({platform:{},params:{slug:result.slug},locals:{isAdmin:true},url:new URL('https://setbound.app/admin/sets/preview/'+result.slug)});
+    assert.equal(preview.preview,true);assert.equal(preview.tcg.official_count,2);
+    assert.equal(preview.cards.length,3);assert.deepEqual(preview.cards[0].tcg_finishes,['Standard','Reverse holo']);
+    db.prepare('UPDATE products SET published=1 WHERE id=?').run(result.id);
+    const published=await load({platform:{},params:{slug:result.slug},locals:{},url:new URL('https://setbound.app/sets/'+result.slug)});
+    assert.equal(published.preview,false);assert.equal(published.cards.length,3);
+  }finally{db.close();}
+});

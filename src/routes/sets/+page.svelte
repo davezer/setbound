@@ -12,18 +12,18 @@
 
 <!-- SEO-PASS:setbound -->
 <svelte:head>
-	<title>Sports Card Checklists by Sport | Setbound</title>
+	<title>Sports &amp; Trading Card Checklists | Setbound</title>
 	<meta
 		name="description"
-		content="Browse sports card checklists by sport, including baseball, football, basketball, wrestling and more."
+		content="Browse sports and trading card checklists by category, including baseball, football, basketball, wrestling and Pokémon."
 	/>
 	<meta name="robots" content="index,follow" />
 	<link rel="canonical" href="https://setbound.app/sets" />
 	<meta property="og:type" content="website" />
-	<meta property="og:title" content="Sports Card Checklists by Sport | Setbound" />
+	<meta property="og:title" content="Sports &amp; Trading Card Checklists | Setbound" />
 	<meta
 		property="og:description"
-		content="Choose a sport and browse complete card checklists by year and manufacturer."
+		content="Choose a category and browse card checklists by year and manufacturer."
 	/>
 	<meta property="og:url" content="https://setbound.app/sets" />
 </svelte:head>
@@ -33,7 +33,7 @@
 		<div>
 			<div class="eyebrow">Set library</div>
 			<h1>Browse checklists</h1>
-			<p>Start with a sport, then narrow the library by year, manufacturer or set name.</p>
+			<p>Start with a sport or trading card category, then narrow the library by year, manufacturer or set name.</p>
 		</div>
 
 		<div class="total">
@@ -123,3 +123,4 @@
 	@media(max-width:1050px){.category-grid{grid-template-columns:1fr}.category{grid-template-columns:minmax(210px,.7fr) 1.3fr}.set-grid{grid-template-columns:repeat(2,1fr)}}
 	@media(max-width:650px){.hero{align-items:flex-start;flex-direction:column}.total{text-align:left}.category{grid-template-columns:1fr;min-height:0}.category-art{height:180px}.set-grid{grid-template-columns:1fr}}
 </style>
+

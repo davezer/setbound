@@ -15,6 +15,7 @@
 		const manufacturer = String(card.manufacturer_name || '').trim();
 		const product = String(card.product_name || '').trim();
 		const startsWithBrand = manufacturer && product.toLowerCase().startsWith(manufacturer.toLowerCase());
+		if (card.subject_type === 'pokemon-card') return `${card.year} ${product}`;
 
 		return startsWithBrand
 			? `${card.year} ${product}`
@@ -24,8 +25,8 @@
 
 <!-- SEO-PASS:setbound -->
 <svelte:head>
-	<title>{data.q ? 'Search “' + data.q + '” | Setbound' : 'Search Sports Card Checklists | Setbound'}</title>
-	<meta name="description" content="Search Setbound for sports card players, card numbers, teams, products and checklists." />
+	<title>{data.q ? 'Search “' + data.q + '” | Setbound' : 'Search Trading Card Checklists | Setbound'}</title>
+	<meta name="description" content="Search Setbound for sports and trading card subjects, card numbers, teams, products and checklists." />
 	<meta name="robots" content="noindex,follow" />
 	<link rel="canonical" href="https://setbound.app/search" />
 </svelte:head>
@@ -94,7 +95,7 @@
 					{#each data.cards as card}
 						<a href={`/sets/${card.slug}#q=${encodeURIComponent(card.card_number)}`}>
 							<div class="number">{card.card_number}</div>
-							<div><strong>{card.subject_name}</strong><span>{card.affiliation_name}</span></div>
+							<div><strong>{card.subject_name}</strong><span>{card.subject_type === 'pokemon-card' ? 'Pokémon TCG' : card.affiliation_name}</span></div>
 							<div class="where"><strong>{cardProductLabel(card)}</strong><span>{card.checklist_name}</span></div>
 						</a>
 					{/each}
@@ -114,3 +115,4 @@
 	.cards{border:1px solid var(--line);border-radius:1rem;overflow:hidden;background:white}.cards a{display:grid;grid-template-columns:100px 1fr 1.4fr;gap:1rem;align-items:center;padding:.85rem 1rem;text-decoration:none;color:inherit;border-bottom:1px solid var(--line)}.cards a:hover{background:#fafafa}.number{font-weight:900;color:var(--blue)}.cards strong,.cards span{display:block}.cards span{color:var(--muted);font-size:.72rem}.where{text-align:right}.where strong{font-size:.78rem}.empty{border:1px dashed var(--line-strong);border-radius:1rem;padding:4rem 1rem;text-align:center;color:var(--muted)}
 	@media(max-width:850px){.chips,.set-results{grid-template-columns:1fr 1fr}}@media(max-width:620px){.chips,.set-results{grid-template-columns:1fr}.cards a{grid-template-columns:75px 1fr}.where{grid-column:2;text-align:left}}
 </style>
+

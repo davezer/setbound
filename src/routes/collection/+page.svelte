@@ -214,12 +214,12 @@
 		{#if visibleCards.length}
 			<div class="card-list">
 				{#each visibleCards as card}
-					<a href={`/sets/${card.slug}?q=${encodeURIComponent(card.card_number)}`}>
+					<a href={`/sets/${card.slug}#q=${encodeURIComponent(card.card_number)}`}>
 						<div class="number">{card.card_number}</div>
 
 						<div class="subject">
 							<strong>{card.subject_name}</strong>
-							<span>{card.affiliation_name}</span>
+							<span>{card.sport_name === 'Pokémon' ? card.checklist_name : card.affiliation_name}</span>
 						</div>
 
 						<div class="tags">
@@ -277,3 +277,4 @@
 	@media(max-width:950px){.set-grid{grid-template-columns:repeat(2,1fr)}.card-list a{grid-template-columns:75px 1fr auto 24px}.where{grid-column:2/4;text-align:left}.arrow{grid-column:4;grid-row:1/3}}
 	@media(max-width:700px){.hero,.toolbar,.filter-row,.share-panel{align-items:flex-start;flex-direction:column}.share-panel{display:flex}.totals{gap:1.1rem}.set-grid{grid-template-columns:1fr}.actions{width:100%}.handle-row{align-items:stretch;flex-direction:column}.handle-row>span{border-bottom:1px solid var(--line)}}
 </style>
+

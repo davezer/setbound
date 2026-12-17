@@ -6,6 +6,19 @@
   import BreakerNameExport from '$lib/components/BreakerNameExport.svelte';
 
 	let { data } = $props();
+	const isTcg = $derived(Boolean(data.tcg));
+	let tcgRarity = $state('All rarities');
+	let tcgFinish = $state('All finishes');
+	const tcgRarities = $derived(['All rarities', ...[...new Set(data.cards.map(card => card.tcg_rarity || 'Unknown'))].sort()]);
+	const tcgFinishes = $derived(['All finishes', ...[...new Set(data.cards.flatMap(card => card.tcg_finishes || []))].sort(), 'Not verified']);
+	const tcgStats = $derived.by(() => ({
+		reverse: data.cards.filter(card => card.tcg_finishes?.includes('Reverse holo')).length,
+		holo: data.cards.filter(card => card.tcg_finishes?.includes('Holo')).length,
+		secret: data.cards.filter(card => /^\d+$/.test(card.card_number) && Number(card.card_number) > Number(data.tcg?.official_count || 0)).length
+	}));
+	function collectorNumber(card) {
+		return isTcg && /^\d+$/.test(card.card_number) ? card.card_number + '/' + data.tcg.official_count : card.card_number;
+	}
 	const websiteSchema = JSON.stringify({
 	'@context': 'https://schema.org',
 	'@type': 'WebSite',
@@ -21,7 +34,7 @@
 	const fullProductTitle = $derived(String(data.product.year) + ' ' + data.product.name);
 	const seoTitle = $derived(fullProductTitle + ' Checklist, Cards & Set Details | Setbound');
 	const seoDescription = $derived.by(() => {
-		const fallback = 'Browse the complete ' + fullProductTitle + ' checklist with ' + data.cards.length.toLocaleString() + ' cards across ' + data.checklists.length + ' checklists. Search players, card numbers and affiliations and track your collection.';
+		const fallback = isTcg ? 'Browse the ' + fullProductTitle + ' English Pokémon TCG checklist with collector numbers, rarities and known foil variants. Track your collection.' : 'Browse the complete ' + fullProductTitle + ' checklist with ' + data.cards.length.toLocaleString() + ' cards across ' + data.checklists.length + ' checklists. Search players, card numbers and affiliations and track your collection.';
 		const source = String(data.product.product_notes || fallback).replace(/\s+/g, ' ').trim();
 		return source.length > 158 ? source.slice(0, 155).trimEnd() + '…' : source;
 	});
@@ -48,8 +61,16 @@
   const parallelCount = $derived(visibleParallelSections.reduce((sum, c) => sum + c.parallels.length, 0));
 	let query = $state(data.initialQuery || '');
   // Apply the URL filter on initial load and client-side navigation, including a cleared fragment.
-  afterNavigate(({ to }) => {
+  afterNavigate(({ to, from }) => {
     if (to?.url) query = readSetFilter(to.url);
+    if (from?.url.pathname !== to?.url.pathname) {
+      active = 'All';
+      team = 'All teams';
+      statusFilter = 'All cards';
+      tcgRarity = 'All rarities';
+      tcgFinish = 'All finishes';
+      statuses = new Map(data.cards.filter(c => c.collection_status).map(c => [String(c.id), c.collection_status]));
+    }
   });
   onMount(() => {
     const syncHash = () => { query = readSetFilter(new URL(window.location.href)); };
@@ -91,12 +112,13 @@
 		const status = cardStatus(card);
 		return (
 			(active === 'All' || card.checklist_name === active) &&
-			(team === 'All teams' || (card.franchise_name || card.affiliation_name) === team) &&
+			(isTcg ? ((tcgRarity === 'All rarities' || (card.tcg_rarity || 'Unknown') === tcgRarity) &&
+				(tcgFinish === 'All finishes' || (tcgFinish === 'Not verified' ? !card.tcg_finishes?.length : card.tcg_finishes?.includes(tcgFinish)))) : (team === 'All teams' || (card.franchise_name || card.affiliation_name) === team)) &&
 			(statusFilter === 'All cards' ||
 				(statusFilter === 'Owned' && status === 'owned') ||
 				(statusFilter === 'Wanted' && status === 'wanted') ||
 				(statusFilter === 'Missing' && status !== 'owned')) &&
-			(!query || `${card.card_number} ${card.subject_name} ${card.affiliation_name} ${card.franchise_name || ''} ${card.checklist_name}`.toLowerCase().includes(query.toLowerCase()))
+			(!query || `${collectorNumber(card)} ${card.card_number} ${card.subject_name} ${isTcg ? [card.tcg_rarity || '', ...(card.tcg_types || []), ...(card.tcg_finishes || [])].join(' ') : (card.affiliation_name + ' ' + (card.franchise_name || ''))} ${card.checklist_name}`.toLowerCase().includes(query.toLowerCase()))
 		);
 	}));
 
@@ -204,16 +226,16 @@
 	{#if data.preview}
 		<div class="draft-preview-banner" role="status"><strong>DRAFT PREVIEW · ADMIN ONLY</strong><span>This set is not publicly visible. Collection controls are disabled.</span><a href="/admin/sets">← Back to Manage Sets</a></div>
 	{/if}
-	<div class="crumb"><a href="/sets">Sets</a><span>/</span>{data.product.year} {data.product.name}</div>
+	<div class="crumb"><a href="/sets">Sets</a><span>/</span>{#if isTcg}<a href="/sets/sport/pokemon">Pokémon</a><span>/</span>{/if}{data.product.year} {data.product.name}</div>
 
 	<section class="hero">
 		<div class="hero-copy">
-			<div class="eyebrow">{data.product.manufacturer_name} · {data.product.sport_name}</div>
+			<div class="eyebrow">{#if isTcg}Pokémon TCG · {data.tcg.series} · English{:else}{data.product.manufacturer_name} · {data.product.sport_name}{/if}</div>
 			<h1>{data.product.year} {data.product.name}</h1>
 
 			<div class="meta-line">
-				<span><strong>{data.cards.length.toLocaleString()}</strong> cards</span>
-				<span><strong>{data.checklists.length}</strong> checklists</span>
+				<span><strong>{data.cards.length.toLocaleString()}</strong> {isTcg ? 'listed cards' : 'cards'}</span>
+				{#if isTcg}<span><strong>{data.tcg.official_count}</strong> printed set size</span>{:else}<span><strong>{data.checklists.length}</strong> checklists</span>{/if}
 				{#if data.product.release_date}
 					<span>Released <strong>{new Date(`${data.product.release_date}T00:00:00`).toLocaleDateString()}</strong></span>
 				{/if}
@@ -231,11 +253,14 @@
 				</div>
 			{/if}
 
+			{#if isTcg && !data.product.image_key}
+				<div class="tcg-set-metadata"><span>{data.tcg.series} · EN</span><strong>{data.cards.length.toLocaleString()} cards</strong><small>Numbered checklist with known foil variants</small></div>
+			{/if}
 			<div class="collection-progress">
 				<div class="progress-head">
 					<div>
 						<strong>{ownedCount} / {data.cards.length}</strong>
-						<span>in your collection</span>
+						<span>{isTcg ? 'distinct cards in your collection' : 'in your collection'}</span>
 					</div>
 					<b>{percentComplete}%</b>
 				</div>
@@ -250,7 +275,20 @@
 		</aside>
 	</section>
 
-	{#if !data.preview && data.cards.length}
+	{#if isTcg && data.cards.length}
+		<section class="seo-checklist-overview" aria-labelledby="tcg-overview-title">
+			<h2 id="tcg-overview-title">Checklist at a glance</h2>
+			<dl>
+				<div><dt>Printed set size</dt><dd>{data.tcg.official_count.toLocaleString()}</dd></div>
+				<div><dt>Listed cards</dt><dd>{data.cards.length.toLocaleString()}</dd></div>
+				<div><dt>Numbered beyond set size</dt><dd>{tcgStats.secret.toLocaleString()}</dd></div>
+				<div><dt>Known reverse holo cards</dt><dd>{tcgStats.reverse.toLocaleString()}</dd></div>
+				<div><dt>Known holo cards</dt><dd>{tcgStats.holo.toLocaleString()}</dd></div>
+			</dl>
+			<p>Track each distinct card number. Known finishes are shown for reference; finish-by-finish collection tracking and complete master set verification are not included yet.</p>
+			{#if data.cards.length !== data.tcg.source_total}<small>Source listing count differs from the displayed checklist. This checklist may be incomplete.</small>{/if}
+		</section>
+	{:else if !data.preview && data.cards.length}
 		<section class="seo-checklist-overview" aria-labelledby="checklist-overview-title">
 			<h2 id="checklist-overview-title">Checklist at a glance</h2>
 			<p>Explore the {fullProductTitle} checklist, including {data.cards.length.toLocaleString()} listed card entries across {data.checklists.length.toLocaleString()} checklist sections. Use the filters below to find specific subjects, card numbers and affiliations.</p>
@@ -321,7 +359,7 @@
       </div>
     </details>
   {/if}
-	{#if data.canExport && !data.preview}
+	{#if data.canExport && !data.preview && !isTcg}
     <BreakerNameExport slugs={[data.product.slug]} />
   {/if}
   <section class="browser">
@@ -342,9 +380,14 @@
 			</div>
 		</div>
 
-		<div class="filters">
-			<label><span>Search</span><input class="input" bind:value={query} placeholder="Player, card number, team, checklist…" /></label>
-			<label><span>Team / affiliation</span><select class="input" bind:value={team}>{#each teams as option}<option>{option}</option>{/each}</select></label>
+		<div class="filters" class:tcg-filters={isTcg}>
+			<label><span>Search</span><input class="input" bind:value={query} placeholder={isTcg ? 'Card name, number, type…' : 'Player, card number, team, checklist…'} /></label>
+			{#if isTcg}
+				<label><span>Rarity</span><select class="input" bind:value={tcgRarity}>{#each tcgRarities as option}<option>{option}</option>{/each}</select></label>
+				<label><span>Finish</span><select class="input" bind:value={tcgFinish}>{#each tcgFinishes as option}<option>{option}</option>{/each}</select></label>
+			{:else}
+				<label><span>Team / affiliation</span><select class="input" bind:value={team}>{#each teams as option}<option>{option}</option>{/each}</select></label>
+			{/if}
 			<label><span>Collection</span><select class="input" bind:value={statusFilter}><option>All cards</option><option>Owned</option><option>Wanted</option><option>Missing</option></select></label>
 		</div>
 	</section>
@@ -427,7 +470,7 @@
 
 	<div class="table-wrap">
 		<table>
-			<thead><tr><th class="action-col">Have</th><th class="action-col">Want</th><th>#</th><th>Subject</th><th>Affiliation</th><th>Tags</th></tr></thead>
+			<thead><tr><th class="action-col">Have</th><th class="action-col">Want</th><th>#</th><th>{isTcg ? 'Card' : 'Subject'}</th><th>{isTcg ? 'Rarity' : 'Affiliation'}</th><th>{isTcg ? 'Known finishes' : 'Tags'}</th></tr></thead>
 
 			{#each visibleGroups as group}
 				<tbody>
@@ -440,10 +483,15 @@
 						<tr class:saving={saving.has(String(card.id))}>
 							<td class="action-col"><button class="track have" class:active={status === 'owned'} disabled={data.preview} onclick={() => setStatus(card.id, status === 'owned' ? null : 'owned')} aria-label="Toggle owned">{status === 'owned' ? '✓' : ''}</button></td>
 							<td class="action-col"><button class="track want" class:active={status === 'wanted'} disabled={data.preview} onclick={() => setStatus(card.id, status === 'wanted' ? null : 'wanted')} aria-label="Toggle wanted">{status === 'wanted' ? '★' : ''}</button></td>
-							<td class="number">{card.card_number}</td>
-							<td><strong>{#if card.profileSubjectLink}<a class="profile-link" href={`/subjects/${card.subject_id}`}>{card.subject_name}</a>{:else}{card.subject_name}{/if}</strong></td>
+							<td class="number">{collectorNumber(card)}</td>
+							<td><strong>{#if card.profileSubjectLink}<a class="profile-link" href={`/subjects/${card.subject_id}`}>{card.subject_name}</a>{:else}{card.subject_name}{/if}</strong>{#if isTcg && card.tcg_types?.length}<small class="tcg-types">{card.tcg_types.join(' · ')}</small>{/if}</td>
+							{#if isTcg}
+								<td>{card.tcg_rarity || 'Unknown'}</td>
+								<td><div class="tags tcg-tags">{#each card.tcg_finishes || [] as finish}<span class:foil={finish === 'Reverse holo' || finish === 'Holo'}>{finish}</span>{:else}<small class="muted">Not verified</small>{/each}</div></td>
+							{:else}
 							<td class:muted={card.affiliation_name === 'NIL'}>{#if card.profileTeamLink && card.affiliation_name !== 'NIL'}<a class="profile-link" href={`/teams/${card.affiliation_id}`}>{card.affiliation_name}</a>{:else}{card.affiliation_name}{/if}</td>
 							<td><div class="tags">{#if card.rookie}<span>RC</span>{/if}{#if card.autograph}<span>AU</span>{/if}{#if card.memorabilia}<span>MEM</span>{/if}{#if card.serial_number}<span>/{card.serial_number}</span>{/if}</div></td>
+							{/if}
 						</tr>
 					{/each}
 				</tbody>
@@ -477,6 +525,8 @@
 {/if}
 
 <style>
+  .tcg-set-metadata{background:var(--soft);border:1px solid var(--line);border-radius:.75rem;padding:1.25rem;display:grid;gap:.35rem}.tcg-set-metadata span,.tcg-set-metadata small{font-size:.75rem;color:var(--muted)}.tcg-set-metadata strong{font-family:var(--display);font-size:1.6rem;letter-spacing:-.04em}.tcg-types{display:block;font-size:.7rem;color:var(--muted);margin-top:.25rem}.tags.tcg-tags{flex-wrap:wrap}.tcg-tags .foil{background:#e7eef5;color:#3b5670}.filters.tcg-filters{grid-template-columns:minmax(180px,1fr) minmax(150px,220px) minmax(132px,190px) 160px}@media(max-width:1050px){.filters.tcg-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.filters.tcg-filters{grid-template-columns:1fr}}
+
   .seo-checklist-overview{border-block:1px solid var(--line);padding:1rem 0;margin:.25rem 0 1rem}
   .seo-checklist-overview h2,.seo-related-checklists h2{font-size:1.2rem;margin:0 0 .35rem;letter-spacing:-.025em}
   .seo-checklist-overview p,.seo-related-checklists p{color:var(--muted);font-size:.84rem;line-height:1.55;margin:0 0 .8rem}
@@ -709,3 +759,4 @@
 .parallel-all-group strong{font-weight:800}
 .parallel-all-group small{color:var(--muted);font-size:.7rem;white-space:nowrap}
 </style>
+
