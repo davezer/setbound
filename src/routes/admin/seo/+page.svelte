@@ -43,7 +43,7 @@
     const childPattern = kind === 'players' ? /^\/sitemap-players-\d+\.xml$/ :
       kind === 'teams' ? /^\/sitemap-teams-\d+\.xml$/ : /^\/sitemap-[a-z0-9-]+\.xml$/;
     async function visit(path, depth = 0) {
-      if (depth > 3 || seen.size >= 24 || seen.has(path)) throw Error('Too many sitemap files or a repeated sitemap reference.');
+      if (depth > 3 || seen.size >= 100 || seen.has(path)) throw Error('Too many sitemap files or a repeated sitemap reference.');
       seen.add(path);
       const response = await fetch(path, { cache: 'no-store', signal });
       if (!response.ok) throw Error('HTTP ' + response.status + ' from ' + path);
@@ -167,8 +167,24 @@
       <a href="/robots.txt" target="_blank" rel="noreferrer">View robots.txt ↗</a>
     </div>
     <div class="snapshot">
-      <div><strong>Profile sitemap snapshot</strong><p>Last generated: {utc(data.generatedAt)}. The snapshot lists profiles that met the {data.minCards}-card / {data.minSets}-set policy when generated; new imports can change eligibility.</p></div>
-      <div class="command"><span>Refresh from the repo</span><code>node tools/generate-profile-sitemaps.mjs</code><small>Review, commit and deploy the updated files.</small></div>
+      <div><strong>Automatic sitemap refresh</strong>
+        <p>Sets: {utc(data.automation.setsGeneratedAt)} · refreshed about every 15 minutes.</p>
+        <p>Profiles: {utc(data.generatedAt)} · {data.automation.profilesManaged ? 'managed snapshot' : 'original deployment snapshot'}. Eligible profiles meet the {data.minCards}-card / {data.minSets}-set policy.</p>
+        {#if data.automation.scan}
+          <p role="status">Scan running: {n(data.automation.scan.scanned.players)} subjects and {n(data.automation.scan.scanned.teams)} affiliations checked; {n(data.automation.scan.players)} subjects and {n(data.automation.scan.teams)} affiliations eligible so far. Previous sitemap remains live.</p>
+        {:else if !data.automation.profilesManaged}
+          <p>Waiting for the first scheduled profile scan to complete.</p>
+        {:else}
+          <p>Profiles refresh daily in batches. No manual XML commits or deploys required.</p>
+        {/if}
+        {#if data.automation.setsGeneratedAt && Date.now()-Date.parse(data.automation.setsGeneratedAt)>60*60*1000}
+          <p class="feedback warn">Set snapshot is over an hour old. Check the sitemap worker's cron logs.</p>
+        {/if}
+        {#if data.automation.profilesManaged && Date.now()-Date.parse(data.generatedAt)>30*60*60*1000}
+          <p class="feedback warn">Profile snapshot is over 30 hours old. Check the sitemap worker's cron logs.</p>
+        {/if}
+      </div>
+      <div class="command"><span>Background worker</span><code>setbound-sitemaps</code><small>Cloudflare Workers &amp; Pages → setbound-sitemaps → Logs</small></div>
     </div>
   </section>
 
@@ -231,7 +247,7 @@
         {#if result.exists}<div><strong>{n(result.cards)}</strong><small>Public cards (up to 5,000)</small></div><div><strong>{n(result.sets)}</strong><small>Published sets</small></div>{/if}
         <div><strong>{result.inSnapshot ? 'Listed' : 'Not listed'}</strong><small>Profile manifest</small></div>
       </div>
-      {#if result.eligible !== result.inSnapshot}<p class="feedback warn" role="status">Snapshot differs from current eligibility. Regenerate the profile sitemaps and deploy to synchronize them.</p>{/if}
+      {#if result.eligible !== result.inSnapshot}<p class="feedback warn" role="status">Snapshot differs from current eligibility. The next successful automatic profile scan will synchronize it.</p>{/if}
     {/if}
   </section>
 
@@ -306,3 +322,4 @@
   @media(max-width:950px){.metrics,.issue-grid{grid-template-columns:repeat(2,1fr)}.filters{grid-template-columns:1fr 1fr}.snapshot{grid-template-columns:1fr}.notice{align-items:flex-start;flex-direction:column}.profile-result{grid-template-columns:1fr 1fr}}
   @media(max-width:650px){.seo{padding:1.25rem 0 3rem;gap:.85rem}.heading,.section-head{flex-direction:column;align-items:stretch}.heading .btn,.section-head .btn{align-self:flex-start}.panel{padding:.85rem}.metrics,.issue-grid{gap:.5rem}.metric,.issue{padding:.75rem}.filters,.profile-form,.redirect-form{grid-template-columns:1fr}.pager{align-items:flex-start;flex-direction:column}.sitemap-bottom{align-items:flex-start;flex-direction:column}.profile-result{grid-template-columns:1fr 1fr}.notice small{white-space:normal}}
 </style>
+

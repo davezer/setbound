@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { db } from '$lib/server/db';
-import eligibleProfiles from '$lib/server/profile-sitemap-ids.json';
+import fallbackProfiles from '$lib/server/profile-sitemap-ids.json';
+import { getProfileState,currentProfiles } from '$lib/server/managed-sitemaps.js';
 import { SITE_URL } from '$lib/seo.js';
 
 const PAGE_SIZE = 60; // Stay below D1's 100 bound parameters per statement.
@@ -17,6 +18,7 @@ export async function load({ platform, params }) {
   const rawPage = params.page;
   if (rawPage !== undefined && !/^[1-9]\d*$/.test(rawPage)) throw error(404, 'Page not found');
   const page = Number(rawPage ?? 1);
+  const eligibleProfiles = currentProfiles(await getProfileState(platform),fallbackProfiles);
   const ids = eligibleProfiles[kind];
   const totalPages = Math.max(1, Math.ceil(ids.length / PAGE_SIZE));
   if (!Number.isSafeInteger(page) || page > totalPages) throw error(404, 'Page not found');
@@ -43,3 +45,4 @@ export async function load({ platform, params }) {
     .filter(n => n >= 1 && n <= totalPages).sort((a, b) => a - b);
   return { kind, title: config.title, singular: config.singular, base, canonical, page, totalPages, navigation, profiles, snapshotCount: ids.length };
 }
+

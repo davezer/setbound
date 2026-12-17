@@ -1,5 +1,7 @@
 import { shouldIndexProfile, MIN_PROFILE_CARDS, MIN_PROFILE_SETS } from '../seo-policy.js';
 import { SEO_SITEMAPS, pathDigest } from '../seo-dashboard.js';
+import { catalogGroup } from '../catalog-groups.js';
+import { setPaths,validProfiles } from './managed-sitemaps.js';
 
 const HAS_CARDS = 'EXISTS (SELECT 1 FROM cards c WHERE c.product_id = p.id)';
 const NO_NOTES = "NULLIF(TRIM(COALESCE(p.product_notes,'')), '') IS NULL";
@@ -74,7 +76,7 @@ export function profileQueries(kind) {
   const config = PROFILE_CONFIG[kind];
   if (!Object.hasOwn(PROFILE_CONFIG, kind)) return null;
   return {
-    identitySql: `SELECT id,name FROM ${config.table} WHERE id=?`,
+    identitySql: `SELECT id,name${kind==='players'?',subject_type':''} FROM ${config.table} WHERE id=?`,
     // Reproduce the public profile's joins, order and 5,000-card limit.
     statsSql: `SELECT COUNT(*) AS cards,COUNT(DISTINCT slug) AS sets FROM (
       SELECT p.slug FROM cards c
@@ -103,7 +105,7 @@ async function profileCheck(database, snapshot, raw) {
   if (!identity) return { kind, input, result: { id, exists: false, inSnapshot, eligible: false } };
   const stats = await database.prepare(query.statsSql).bind(id).first();
   const cards = Number(stats.cards), sets = Number(stats.sets);
-  return { kind, input, result: { ...identity, exists: true, cards, sets, eligible: shouldIndexProfile(cards, sets), inSnapshot, href: query.href(id) } };
+  return { kind, input, result: { ...identity, exists: true, cards, sets, eligible: identity.subject_type !== 'tcg-card' && shouldIndexProfile(cards, sets), inSnapshot, href: query.href(id) } };
 }
 
 function bind(database, sql, params = []) {
@@ -111,11 +113,11 @@ function bind(database, sql, params = []) {
   return params.length ? statement.bind(...params) : statement;
 }
 
-export async function loadSeoDashboard(database, snapshot, raw) {
+export async function loadSeoDashboard(database, snapshot, raw, managedSets=null, profileState=null) {
   const queue = issueQueries(raw);
   const [counts, pathResults, recent, queueCount, profile] = await Promise.all([
     database.prepare(SUMMARY_SQL).first(),
-    database.prepare(SET_PATHS_SQL).all(),
+    managedSets ? Promise.resolve(null) : database.prepare(SET_PATHS_SQL).all(),
     database.prepare('SELECT old_path,new_path,reason,created_at FROM seo_redirects ORDER BY updated_at DESC LIMIT 20').all(),
     bind(database, queue.countSql, queue.params).first(),
     profileCheck(database, snapshot, raw)
@@ -125,8 +127,10 @@ export async function loadSeoDashboard(database, snapshot, raw) {
   const page = Math.min(queue.page, totalPages);
   const rows = await bind(database, queue.rowsSql, [...queue.params, ISSUE_PAGE_SIZE, (page - 1) * ISSUE_PAGE_SIZE]).all();
 
+  const fallbackSetPaths = (pathResults?.results || []).map(row => row.path);
+  for (const group of new Set(fallbackSetPaths.filter(p=>p.startsWith('/sets/sport/')).map(p=>catalogGroup(p.slice('/sets/sport/'.length))))) fallbackSetPaths.push('/sets/'+group);
   const paths = {
-    sets: (pathResults.results || []).map(row => row.path),
+    sets: managedSets ? setPaths(managedSets) : fallbackSetPaths,
     players: (snapshot.players || []).map(id => '/subjects/' + id),
     teams: (snapshot.teams || []).map(id => '/teams/' + id)
   };
@@ -139,9 +143,11 @@ export async function loadSeoDashboard(database, snapshot, raw) {
     counts: { ...counts, ready_sets: Number(counts.published_sets) - Number(counts.empty_sets),
       draft_sets: Number(counts.total_sets) - Number(counts.published_sets) },
     sitemaps, generatedAt,
+    automation: {setsGeneratedAt:managedSets?.generatedAt||null, profilesManaged:validProfiles(profileState?.complete), scan:profileState?.job ? {startedAt:profileState.job.startedAt,kind:profileState.job.kind,scanned:profileState.job.scanned,players:profileState.job.players.length,teams:profileState.job.teams.length} : null},
     checkedAt: new Date().toISOString(),
     minCards: MIN_PROFILE_CARDS, minSets: MIN_PROFILE_SETS,
     queue: { issue: queue.issue, search: queue.search, rows: rows.results || [], total, page, totalPages },
     profile, redirects: recent.results || []
   };
 }
+

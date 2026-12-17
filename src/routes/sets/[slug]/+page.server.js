@@ -5,9 +5,8 @@ import { catalogGroup } from '$lib/catalog-groups.js';
 import { productDisplayName } from '$lib/product-display.js';
 import { legacySetFilterLocation } from '$lib/set-filter-url.js'; // SETBOUND_FILTER_URL_CONSOLIDATION_V2
 // SETBOUND_PROFILE_LINKS_V2
-import eligibleProfiles from '$lib/server/profile-sitemap-ids.json';
-const eligiblePlayers = new Set(eligibleProfiles.players);
-const eligibleTeams = new Set(eligibleProfiles.teams);
+import fallbackProfiles from '$lib/server/profile-sitemap-ids.json';
+import { getProfileState, currentProfiles } from '$lib/server/managed-sitemaps.js';
 
 export async function load({ platform, params, locals, url }) {
 	const preview = url.pathname.startsWith('/admin/sets/preview/');
@@ -205,6 +204,10 @@ export async function load({ platform, params, locals, url }) {
 		}
 	}
 
+	// Use exactly the same published profile snapshot as XML and directories.
+	const eligibleProfiles = preview || tcg ? {players:[],teams:[]} : currentProfiles(await getProfileState(platform),fallbackProfiles);
+	const eligiblePlayers = new Set(eligibleProfiles.players);
+	const eligibleTeams = new Set(eligibleProfiles.teams);
 	return {
         canExport: Boolean(locals.isAdmin || locals.user?.is_admin || locals.user?.is_breaker),
 		preview,
@@ -238,4 +241,5 @@ function safeJson(value) {
 		return [];
 	}
 }
+
 

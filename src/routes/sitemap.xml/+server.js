@@ -5,6 +5,7 @@
 import { catalogGroup } from '$lib/catalog-groups.js';
 import { db } from '$lib/server/db';
 import { SITE_URL } from '$lib/seo.js';
+import { getSetSnapshot, rootXml, xmlResponse } from '$lib/server/managed-sitemaps.js';
 
 const PAGE_SIZE = 500;
 const MAX_PAGES = 100; // Guard against an accidental infinite loop.
@@ -54,6 +55,9 @@ async function publishedChecklists(database) {
 }
 
 export async function GET({ platform }) {
+  const snapshot = await getSetSnapshot(platform);
+  if (snapshot) return xmlResponse(rootXml(snapshot));
+  // Preserve the previous live sitemap until the first scheduled set refresh.
   const database = db(platform);
 
   const [products, sportsResult] = await Promise.all([
@@ -90,3 +94,4 @@ export async function GET({ platform }) {
     }
   });
 }
+

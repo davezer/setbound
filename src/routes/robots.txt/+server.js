@@ -13,6 +13,8 @@ export function GET() {
 			'Disallow: /api/',
 			'',
 			`Sitemap: ${SITE_URL}/sitemap.xml`,
+			`Sitemap: ${SITE_URL}/sitemap-players.xml`,
+			`Sitemap: ${SITE_URL}/sitemap-teams.xml`,
 			''
 		].join('\n'),
 		{
@@ -22,3 +24,4 @@ export function GET() {
 		}
 	);
 }
+

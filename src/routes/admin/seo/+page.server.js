@@ -1,7 +1,8 @@
 import { error, fail } from '@sveltejs/kit'; // SETBOUND_SEO_DASHBOARD_V2
 import { db } from '$lib/server/db';
 import { loadSeoDashboard } from '$lib/server/seo-dashboard.js';
-import snapshot from '$lib/server/profile-sitemap-ids.json';
+import fallbackProfiles from '$lib/server/profile-sitemap-ids.json';
+import { getSetSnapshot,getProfileState,currentProfiles } from '$lib/server/managed-sitemaps.js';
 
 const VALID_PATH = /^\/(?:sets\/[a-z0-9]+(?:-[a-z0-9]+)*|subjects\/[1-9][0-9]*)$/;
 
@@ -36,7 +37,9 @@ export async function load({ platform, locals, url, setHeaders }) {
   setHeaders({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' });
   const raw = Object.fromEntries(['issue', 'q', 'page', 'profile_kind', 'profile_id']
     .map(name => [name, url.searchParams.get(name)]));
-  return loadSeoDashboard(db(platform), snapshot, raw);
+  const [sets,state] = await Promise.all([getSetSnapshot(platform),getProfileState(platform)]);
+  const snapshot = currentProfiles(state,fallbackProfiles);
+  return loadSeoDashboard(db(platform), snapshot, raw, sets, state);
 }
 
 export const actions = {
@@ -68,4 +71,5 @@ export const actions = {
     return { ok: true, message: `Saved permanent redirect: ${oldPath} → ${newPath}` };
   }
 };
+
 
