@@ -5,10 +5,15 @@
 	import { getOwned, setOwned } from '$lib/client/collection.js';
   import BreakerNameExport from '$lib/components/BreakerNameExport.svelte';
   import PokemonArtwork from '$lib/components/PokemonArtwork.svelte';
+  import { catalogGroup, catalogGroupInfo } from '$lib/catalog-groups.js';
+  import { languageLabel } from '$lib/tcg-catalog.js';
   import { cardImage, logoImage } from '$lib/pokemon-art.js';
 
 	let { data } = $props();
 	const isTcg = $derived(Boolean(data.tcg));
+  const isPokemon = $derived(data.product.sport_slug==='pokemon');
+  const group = $derived(catalogGroupInfo(catalogGroup(data.product.sport_slug)));
+  const language = $derived(languageLabel(data.tcg?.language));
   const hasCardArtwork = $derived(isTcg && data.cards.some(card=>Boolean(card.tcg_image)));
   const setLogo = $derived(isTcg ? logoImage(data.tcg.logo_url) : null);
   let viewMode=$state('list');
@@ -41,7 +46,7 @@
 		secret: data.tcg?.official_count>0 ? data.cards.filter(card => /^\d+$/.test(card.card_number) && Number(card.card_number) > Number(data.tcg?.official_count || 0)).length : 0
 	}));
 	function collectorNumber(card) {
-		return isTcg && data.tcg?.official_count>0 && !/promo|trainer kit|energy|jumbo|sample/i.test(data.product.name) && /^\d+$/.test(card.card_number) ? card.card_number + '/' + data.tcg.official_count : card.card_number;
+		return isPokemon && isTcg && data.tcg?.official_count>0 && !/promo|trainer kit|energy|jumbo|sample/i.test(data.product.name) && /^\d+$/.test(card.card_number) ? card.card_number + '/' + data.tcg.official_count : card.card_number;
 	}
 	const websiteSchema = JSON.stringify({
 	'@context': 'https://schema.org',
@@ -58,7 +63,7 @@
 	const fullProductTitle = $derived(String(data.product.year) + ' ' + data.product.name);
 	const seoTitle = $derived(fullProductTitle + ' Checklist, Cards & Set Details | Setbound');
 	const seoDescription = $derived.by(() => {
-		const fallback = isTcg ? 'Browse the ' + fullProductTitle + ' English Pokémon TCG checklist with collector numbers, rarities and known foil variants. Track your collection.' : 'Browse the complete ' + fullProductTitle + ' checklist with ' + data.cards.length.toLocaleString() + ' cards across ' + data.checklists.length + ' checklists. Search players, card numbers and affiliations and track your collection.';
+		const fallback = isTcg ? 'Browse the ' + fullProductTitle + ' '+language+' trading card checklist with collector numbers, rarities and known finishes. Track your collection.' : 'Browse the complete ' + fullProductTitle + ' checklist with ' + data.cards.length.toLocaleString() + ' cards across ' + data.checklists.length + ' checklists. Search players, card numbers and affiliations and track your collection.';
 		const source = String(data.product.product_notes || fallback).replace(/\s+/g, ' ').trim();
 		return source.length > 158 ? source.slice(0, 155).trimEnd() + '…' : source;
 	});
@@ -144,7 +149,7 @@
 				(statusFilter === 'Owned' && status === 'owned') ||
 				(statusFilter === 'Wanted' && status === 'wanted') ||
 				(statusFilter === 'Missing' && status !== 'owned')) &&
-			(!query || `${collectorNumber(card)} ${card.card_number} ${card.subject_name} ${isTcg ? [card.tcg_rarity || '', ...(card.tcg_types || []), ...(card.tcg_finishes || [])].join(' ') : (card.affiliation_name + ' ' + (card.franchise_name || ''))} ${card.checklist_name}`.toLowerCase().includes(query.toLowerCase()))
+			(!query || `${collectorNumber(card)} ${card.card_number} ${card.subject_name} ${isTcg ? [card.tcg_rarity || '', card.tcg_print_label || '', ...(card.tcg_types || []), ...(card.tcg_finishes || [])].join(' ') : (card.affiliation_name + ' ' + (card.franchise_name || ''))} ${card.checklist_name}`.toLowerCase().includes(query.toLowerCase()))
 		);
 	}));
 
@@ -256,11 +261,11 @@
 	{#if data.preview}
 		<div class="draft-preview-banner" role="status"><strong>DRAFT PREVIEW · ADMIN ONLY</strong><span>This set is not publicly visible. Collection controls are disabled.</span><a href="/admin/sets">← Back to Manage Sets</a></div>
 	{/if}
-	<div class="crumb"><a href="/sets">Sets</a><span>/</span>{#if isTcg}<a href="/sets/sport/pokemon">Pokémon</a><span>/</span>{/if}{data.product.year} {data.product.name}</div>
+	<div class="crumb"><a href="/sets">Sets</a><span>/</span><a href={'/sets/'+group.slug}>{group.name}</a><span>/</span><a href={'/sets/sport/'+data.product.sport_slug}>{data.product.sport_name}</a><span>/</span>{data.product.year} {data.product.name}</div>
 
 	<section class="hero">
 		<div class="hero-copy">
-			<div class="eyebrow">{#if isTcg}Pokémon TCG · {data.tcg.series} · English{:else}{data.product.manufacturer_name} · {data.product.sport_name}{/if}</div>
+			<div class="eyebrow">{#if isTcg}{data.product.sport_name} TCG · {data.tcg.series} · {language}{:else}{data.product.manufacturer_name} · {data.product.sport_name}{/if}</div>
 			<h1>{data.product.year} {data.product.name}</h1>
 
 			<div class="meta-line">
@@ -288,7 +293,7 @@
 			{/if}
 
 			{#if isTcg && !data.product.image_key && !setLogo}
-				<div class="tcg-set-metadata"><span>{data.tcg.series} · EN</span><strong>{data.cards.length.toLocaleString()} cards</strong><small>Numbered checklist with known foil variants</small></div>
+				<div class="tcg-set-metadata"><span>{data.tcg.series} · {language}</span><strong>{data.cards.length.toLocaleString()} cards</strong><small>Numbered checklist with known foil variants</small></div>
 			{/if}
 			<div class="collection-progress">
 				<div class="progress-head">
@@ -309,17 +314,24 @@
 		</aside>
 	</section>
 
+  {#if isTcg && data.product.sport_slug==='magic-the-gathering'}
+  <p class="tcg-rights">Setbound is unofficial fan content and is not approved or endorsed by Wizards of the Coast. Portions of the materials are property of Wizards of the Coast. © Wizards of the Coast LLC.</p>
+  {:else if isTcg && data.product.sport_slug==='lorcana'}
+  <p class="tcg-rights">© Disney. Unofficial collector checklist; not endorsed by Disney or Ravensburger.</p>
+  {:else if isTcg && data.product.sport_slug==='one-piece'}
+  <p class="tcg-rights">One Piece card artwork and trademarks belong to their respective owners. Setbound is an unofficial collector resource.</p>
+  {/if}
 	{#if isTcg && data.cards.length}
 		<section class="seo-checklist-overview" aria-labelledby="tcg-overview-title">
 			<h2 id="tcg-overview-title">Checklist at a glance</h2>
 			<dl>
 				{#if data.tcg.official_count>0}<div><dt>Source set size</dt><dd>{data.tcg.official_count.toLocaleString()}</dd></div>{/if}
 				<div><dt>Listed cards</dt><dd>{data.cards.length.toLocaleString()}</dd></div>
-				{#if data.tcg.official_count>0}<div><dt>Numbered beyond set size</dt><dd>{tcgStats.secret.toLocaleString()}</dd></div>{/if}
-				<div><dt>Known reverse holo cards</dt><dd>{tcgStats.reverse.toLocaleString()}</dd></div>
-				<div><dt>Known holo cards</dt><dd>{tcgStats.holo.toLocaleString()}</dd></div>
+				{#if isPokemon && data.tcg.official_count>0}<div><dt>Numbered beyond set size</dt><dd>{tcgStats.secret.toLocaleString()}</dd></div>{/if}
+				{#if isPokemon}<div><dt>Known reverse holo cards</dt><dd>{tcgStats.reverse.toLocaleString()}</dd></div>
+                <div><dt>Known holo cards</dt><dd>{tcgStats.holo.toLocaleString()}</dd></div>{:else}<div><dt>Cards with verified finishes</dt><dd>{data.cards.filter(card=>card.tcg_finishes?.length).length.toLocaleString()}</dd></div>{/if}
 			</dl>
-			<p>Track each distinct card number. Known finishes are shown for reference; finish-by-finish collection tracking and complete master set verification are not included yet.</p>
+			<p>Track each {isPokemon ? 'listed card' : 'listed printing'}. Known finishes are shown for reference; finish-by-finish collection tracking and complete master set verification are not included yet.</p>
 			{#if data.cards.length !== data.tcg.source_total}<small>Source listing count differs from the displayed checklist. This checklist may be incomplete.</small>{/if}
 		</section>
 	{:else if !data.preview && data.cards.length}
@@ -528,7 +540,7 @@
                 <div class="gallery-info">
                   <div class="gallery-number">#{collectorNumber(card)}</div>
                   <strong>{card.subject_name}</strong>
-                  <small>{card.tcg_rarity||'Unknown rarity'}</small>
+                  <small>{card.tcg_rarity||'Unknown rarity'}{#if card.tcg_print_label} · {card.tcg_print_label}{/if}</small>
                 </div>
                 <div class="gallery-actions">
                   <button type="button" class="have-action" class:selected={status==='owned'} aria-pressed={status==='owned'} disabled={data.preview||saving.has(String(card.id))} onclick={()=>setStatus(card.id,status==='owned'?null:'owned')}>{status==='owned'?'✓ Have':'Have'}</button>
@@ -557,10 +569,10 @@
 							<td class="action-col"><button class="track have" class:active={status === 'owned'} disabled={data.preview || saving.has(String(card.id))} onclick={() => setStatus(card.id, status === 'owned' ? null : 'owned')} aria-label="Toggle owned">{status === 'owned' ? '✓' : ''}</button></td>
 							<td class="action-col"><button class="track want" class:active={status === 'wanted'} disabled={data.preview || saving.has(String(card.id))} onclick={() => setStatus(card.id, status === 'wanted' ? null : 'wanted')} aria-label="Toggle wanted">{status === 'wanted' ? '★' : ''}</button></td>
 							<td class="number">{collectorNumber(card)}</td>
-							<td><div class:tcg-list-cell={hasCardArtwork}>{#if hasCardArtwork && card.tcg_image}<button class="list-image" type="button" aria-label={'Enlarge '+card.subject_name+' '+collectorNumber(card)} onclick={()=>openCard(card)}><PokemonArtwork src={cardImage(card.tcg_image)} alt={card.subject_name+' #'+collectorNumber(card)}/></button>{:else if hasCardArtwork}<div class="list-image"><PokemonArtwork label="No image"/></div>{/if}<div><strong>{#if card.profileSubjectLink}<a class="profile-link" href={`/subjects/${card.subject_id}`}>{card.subject_name}</a>{:else}{card.subject_name}{/if}</strong>{#if isTcg && card.tcg_types?.length}<small class="tcg-types">{card.tcg_types.join(' · ')}</small>{/if}</div></div></td>
+							<td><div class:tcg-list-cell={hasCardArtwork}>{#if hasCardArtwork && card.tcg_image}<button class="list-image" type="button" aria-label={'Enlarge '+card.subject_name+' '+collectorNumber(card)} onclick={()=>openCard(card)}><PokemonArtwork src={cardImage(card.tcg_image)} alt={card.subject_name+' #'+collectorNumber(card)}/></button>{:else if hasCardArtwork}<div class="list-image"><PokemonArtwork label="No image"/></div>{/if}<div><strong>{#if card.profileSubjectLink}<a class="profile-link" href={`/subjects/${card.subject_id}`}>{card.subject_name}</a>{:else}{card.subject_name}{/if}</strong>{#if isTcg && card.tcg_types?.length}<small class="tcg-types">{card.tcg_types.join(' · ')}</small>{/if}{#if card.tcg_print_label}<small class="tcg-types">{card.tcg_print_label}</small>{/if}</div></div></td>
 							{#if isTcg}
 								<td>{card.tcg_rarity || 'Unknown'}</td>
-								<td><div class="tags tcg-tags">{#each card.tcg_finishes || [] as finish}<span class:foil={finish === 'Reverse holo' || finish === 'Holo'}>{finish}</span>{:else}<small class="muted">Not verified</small>{/each}</div></td>
+								<td><div class="tags tcg-tags">{#each card.tcg_finishes || [] as finish}<span class:foil={finish === 'Reverse holo' || finish === 'Holo' || finish === 'Foil' || finish === 'Etched foil'}>{finish}</span>{:else}<small class="muted">Not verified</small>{/each}</div></td>
 							{:else}
 							<td class:muted={card.affiliation_name === 'NIL'}>{#if card.profileTeamLink && card.affiliation_name !== 'NIL'}<a class="profile-link" href={`/teams/${card.affiliation_id}`}>{card.affiliation_name}</a>{:else}{card.affiliation_name}{/if}</td>
 							<td><div class="tags">{#if card.rookie}<span>RC</span>{/if}{#if card.autograph}<span>AU</span>{/if}{#if card.memorabilia}<span>MEM</span>{/if}{#if card.serial_number}<span>/{card.serial_number}</span>{/if}</div></td>
@@ -583,10 +595,10 @@
         <div class="preview-content">
           <div class="preview-image"><PokemonArtwork src={cardImage(previewCard.tcg_image,true)} fallbackSrc={cardImage(previewCard.tcg_image)} alt={previewCard.subject_name+' #'+collectorNumber(previewCard)} lazy={false}/></div>
           <div class="preview-info">
-            <span class="gallery-number">#{collectorNumber(previewCard)} · {previewCard.tcg_category}</span>
+            <span class="gallery-number">#{collectorNumber(previewCard)} · {previewCard.tcg_category}{#if previewCard.tcg_print_label} · {previewCard.tcg_print_label}{/if}</span>
             <h2>{previewCard.subject_name}</h2>
             <p>{previewCard.tcg_rarity||'Unknown rarity'}{#if previewCard.tcg_types?.length} · {previewCard.tcg_types.join(' · ')}{/if}</p>
-            <div class="tags tcg-tags">{#each previewCard.tcg_finishes||[] as finish}<span class:foil={finish==='Reverse holo'||finish==='Holo'}>{finish}</span>{:else}<small>Finishes not verified</small>{/each}</div>
+            <div class="tags tcg-tags">{#each previewCard.tcg_finishes||[] as finish}<span class:foil={finish==='Reverse holo'||finish==='Holo'||finish==='Foil'||finish==='Etched foil'}>{finish}</span>{:else}<small>Finishes not verified</small>{/each}</div>
             <div class="gallery-actions">
               <button type="button" class="have-action" class:selected={status==='owned'} aria-pressed={status==='owned'} disabled={data.preview||saving.has(String(previewCard.id))} onclick={()=>setStatus(previewCard.id,status==='owned'?null:'owned')}>{status==='owned'?'✓ Have':'Have'}</button>
               <button type="button" class="want-action" class:selected={status==='wanted'} aria-pressed={status==='wanted'} disabled={data.preview||saving.has(String(previewCard.id))} onclick={()=>setStatus(previewCard.id,status==='wanted'?null:'wanted')}>{status==='wanted'?'★ Want':'Want'}</button>
@@ -890,5 +902,6 @@
 .parallel-all-group{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.65rem .9rem;background:var(--soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:.78rem}
 .parallel-all-group strong{font-weight:800}
 .parallel-all-group small{color:var(--muted);font-size:.7rem;white-space:nowrap}
+  .tcg-rights{margin:.5rem 0 1rem;font-size:.69rem;color:var(--muted);line-height:1.5}
 </style>
 

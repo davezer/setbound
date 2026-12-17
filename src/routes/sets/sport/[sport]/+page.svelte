@@ -1,12 +1,18 @@
 <script>
+	import { catalogGroup,catalogGroupInfo } from '$lib/catalog-groups.js';
 	import SetCard from '$lib/components/SetCard.svelte';
 
 	let { data } = $props();
+ const group=$derived(catalogGroupInfo(catalogGroup(data.sport.slug)));
 
 	let search = $state(data.q || '');
 	let year = $state(data.requestedYear || 'All years');
 	let manufacturer = $state(data.requestedBrand || 'All brands');
 	let sort = $state('Newest year');
+ let language=$state('All languages');
+ const languages=$derived([...new Set(data.sets.map(set=>set.tcg_language).filter(Boolean))]);
+ let currentCategory=$state(data.sport.slug);
+ $effect(()=>{if(currentCategory!==data.sport.slug){currentCategory=data.sport.slug;language='All languages';}});
 
 	const years = $derived([
 		'All years',
@@ -26,6 +32,7 @@
 		const filtered = data.sets.filter((set) => (
 			(!q || `${set.year} ${set.name} ${set.manufacturer_name}`.toLowerCase().includes(q)) &&
 			(year === 'All years' || String(set.year) === year) &&
+            (language==='All languages'||set.tcg_language===language) &&
 			(manufacturer === 'All brands' || set.manufacturer_name === manufacturer)
 		));
 
@@ -56,6 +63,7 @@
 		year = 'All years';
 		manufacturer = 'All brands';
 		sort = 'Newest year';
+        language='All languages';
 	}
 </script>
 
@@ -77,7 +85,7 @@
 </svelte:head>
 
 <section class="shell page">
-	<div class="crumb"><a href="/sets">Sets</a><span>/</span>{data.sport.name}</div>
+	<div class="crumb"><a href="/sets">Sets</a><span>/</span><a href={'/sets/'+group.slug}>{group.name}</a><span>/</span>{data.sport.name}</div>
 
 	<header class="hero">
 		<div>
@@ -92,7 +100,7 @@
 		</div>
 	</header>
 
-	<section class="filters">
+	<section class="filters" class:with-language={languages.length>1}>
 		<label class="search">
 			<span>Search {data.sport.name}</span>
 			<input class="input" bind:value={search} placeholder="Set, brand, year…" />
@@ -112,8 +120,9 @@
 			</select>
 		</label>
 
-		<label>
-			<span>Sort</span>
+		{#if languages.length>1}<label><span>Language</span><select class="input" bind:value={language}><option>All languages</option>{#each languages as lang}<option value={lang}>{lang==='ja'?'Japanese':lang==='en'?'English':lang}</option>{/each}</select></label>{/if}
+        <label>
+            <span>Sort</span>
 			<select class="input" bind:value={sort}>
 				<option>Newest year</option>
 				<option>Oldest year</option>
@@ -132,7 +141,7 @@
 			{/each}
 		</div>
 
-		{#if search || year !== 'All years' || manufacturer !== 'All brands' || sort !== 'Newest year'}
+		{#if search || year !== 'All years' || manufacturer !== 'All brands' || sort !== 'Newest year' || language !== 'All languages'}
 			<button class="clear" onclick={clearFilters}>Clear filters ×</button>
 		{/if}
 	</div>
@@ -170,4 +179,5 @@
 	.library{display:grid;gap:3.2rem}.year-section{scroll-margin-top:1rem}.year-head{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin-bottom:.85rem;padding-bottom:.65rem;border-bottom:1px solid var(--line)}.year-head h2{font-family:var(--display);font-size:2.4rem;font-weight:500;letter-spacing:-.04em;margin:0}.year-head span{color:var(--muted);font-size:.68rem}
 	.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}.empty{border:1px dashed var(--line-strong);border-radius:1rem;padding:5rem 1rem;text-align:center;color:var(--muted);display:grid;justify-items:center;gap:.75rem}.empty button{border:0;background:transparent;color:var(--blue);font-weight:850;cursor:pointer}
 	@media(max-width:1000px){.filters{grid-template-columns:1fr 1fr}.grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:650px){.hero,.filter-foot{align-items:flex-start;flex-direction:column}.count{text-align:left}.filters{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.filter-foot{padding:1rem 0}}
+@media(min-width:1001px){.filters.with-language{grid-template-columns:minmax(210px,1fr) 115px 175px 132px 155px}}
 </style>

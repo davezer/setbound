@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit'; // SETBOUND_SEO_RECOVERY_V1
 import { db } from '$lib/server/db';
 import { lookupLegacyRedirect } from '$lib/server/seo-redirects.js';
+import { catalogGroup } from '$lib/catalog-groups.js';
 import { productDisplayName } from '$lib/product-display.js';
 import { legacySetFilterLocation } from '$lib/set-filter-url.js'; // SETBOUND_FILTER_URL_CONSOLIDATION_V2
 // SETBOUND_PROFILE_LINKS_V2
@@ -50,11 +51,12 @@ export async function load({ platform, params, locals, url }) {
 	product.name = productDisplayName(product.name, product.year);
 
 	// Pokémon pilot details are additive and queried only for Pokémon products.
-	const tcg = product.sport_slug === 'pokemon'
-		? await database.prepare('SELECT series,language,CASE WHEN official_count_known=1 THEN official_count ELSE NULL END AS official_count,source_total,artwork_enabled,CASE WHEN artwork_enabled=1 THEN logo_url END AS logo_url FROM tcg_products WHERE product_id=?').bind(product.id).first()
+	const tcg = catalogGroup(product.sport_slug) === 'tcg'
+		? await database.prepare('SELECT source_key,series,language,CASE WHEN official_count_known=1 THEN official_count ELSE NULL END AS official_count,source_total,artwork_enabled,CASE WHEN artwork_enabled=1 THEN logo_url END AS logo_url FROM tcg_products WHERE product_id=?').bind(product.id).first()
 		: null;
-	const tcgSelect = tcg ? ', tc.category AS tcg_category, tc.rarity AS tcg_rarity, tc.types_json AS tcg_types_json, tc.variants_json AS tcg_finishes_json' + (tcg.artwork_enabled ? ', tc.image_base AS tcg_image' : ', NULL AS tcg_image') : '';
-	const tcgJoin = tcg ? 'LEFT JOIN tcg_cards tc ON tc.card_id=c.id' : '';
+	const expandedTcg = tcg && !(tcg.source_key==='tcgdex' && tcg.language==='en');
+	const tcgSelect = tcg ? ', tc.category AS tcg_category, tc.rarity AS tcg_rarity, tc.types_json AS tcg_types_json, tc.variants_json AS tcg_finishes_json' + (tcg.artwork_enabled ? ', tc.image_base AS tcg_image' : ', NULL AS tcg_image') + (expandedTcg ? ', tc.print_label AS tcg_print_label' : ', NULL AS tcg_print_label') : '';
+	const tcgJoin = tcg ? (expandedTcg ? 'LEFT JOIN tcg_catalog_cards tc ON tc.card_id=c.id' : 'LEFT JOIN tcg_cards tc ON tc.card_id=c.id') : '';
 
 	const collectionJoin = !preview && locals.user
 		? `LEFT JOIN collection_cards uc ON uc.card_id = c.id AND uc.user_id = ${Number(locals.user.id)}`
@@ -207,7 +209,7 @@ export async function load({ platform, params, locals, url }) {
         canExport: Boolean(locals.isAdmin || locals.user?.is_admin || locals.user?.is_breaker),
 		preview,
 		product,
-		tcg,
+		tcg: tcg ? (({source_key,...info})=>info)(tcg) : null,
 		relatedProducts,
 		formats: formats.results || [],
 		oddsSource: oddsSource || null,

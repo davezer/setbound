@@ -17,7 +17,7 @@
 		const manufacturer = String(card.manufacturer_name || '').trim();
 		const product = String(card.product_name || '').trim();
 		const startsWithBrand = manufacturer && product.toLowerCase().startsWith(manufacturer.toLowerCase());
-		if (card.subject_type === 'pokemon-card') return `${card.year} ${product}`;
+		if (['pokemon-card','tcg-card'].includes(card.subject_type)) return `${card.year} ${product}`;
 
 		return startsWithBrand
 			? `${card.year} ${product}`
@@ -97,7 +97,7 @@
 					{#each data.cards as card}
 						<a href={`/sets/${card.slug}#q=${encodeURIComponent(card.card_number)}`}>
 							<div class="number">{card.card_number}</div>
-							<div><strong>{card.subject_name}</strong><span>{card.subject_type === 'pokemon-card' ? 'Pokémon TCG' : card.affiliation_name}</span></div>
+							<div><strong>{card.subject_name}</strong><span>{['pokemon-card','tcg-card'].includes(card.subject_type) ? (card.sport_name || 'TCG') : card.affiliation_name}</span></div>
 							<div class="where"><strong>{cardProductLabel(card)}</strong><span>{card.checklist_name}</span></div>
 						</a>
 					{/each}

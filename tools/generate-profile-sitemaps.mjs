@@ -20,7 +20,7 @@ export function pageSql(type, cursor) {
   const t = TYPES[type];
   if (!t || !Number.isSafeInteger(cursor) || cursor < 0) throw new Error('Invalid page');
   return `WITH page AS (
-    SELECT id FROM ${t.table} WHERE id > ${cursor} ORDER BY id LIMIT ${PAGE_SIZE}
+    SELECT id FROM ${t.table} WHERE id > ${cursor}${type==='players' ? " AND subject_type <> 'tcg-card'" : ''} ORDER BY id LIMIT ${PAGE_SIZE}
   ) SELECT page.id, COUNT(p.id) AS card_count, COUNT(DISTINCT p.id) AS set_count
   FROM page
   LEFT JOIN cards c ON c.${t.fk} = page.id

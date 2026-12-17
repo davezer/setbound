@@ -15,10 +15,12 @@
 	}
 });
 	const isPokemon = $derived(data.subject.subject_type === 'pokemon-card');
-	const seoTitle = $derived(data.subject.name + (isPokemon ? ' Pokémon Cards & Checklists | Setbound' : ' Sports Cards & Checklists | Setbound'));
-	const seoDescription = $derived('Browse ' + data.stats.cards.toLocaleString() + ' ' + data.subject.name + ' cards across ' + data.stats.sets + (isPokemon ? ' Pokémon TCG sets, with card numbers and checklists.' : ' sets, with card numbers, checklists and affiliations.'));
+ const isTcg = $derived(isPokemon || data.subject.subject_type==='tcg-card');
+ const tcgGame = $derived(data.cards[0]?.sport_name || 'TCG');
+	const seoTitle = $derived(data.subject.name + (isTcg ? ' '+tcgGame+' Cards & Checklists | Setbound' : ' Sports Cards & Checklists | Setbound'));
+	const seoDescription = $derived('Browse ' + data.stats.cards.toLocaleString() + ' ' + data.subject.name + ' cards across ' + data.stats.sets + (isTcg ? ' '+tcgGame+' sets, with card numbers and checklists.' : ' sets, with card numbers, checklists and affiliations.'));
 	const canonicalUrl = $derived('https://setbound.app/subjects/' + data.subject.id);
-	const shouldIndex = $derived(shouldIndexProfile(data.stats.cards, data.stats.sets));
+	const shouldIndex = $derived(data.subject.subject_type!=='tcg-card' && shouldIndexProfile(data.stats.cards, data.stats.sets));
 
 	let query = $state('');
 	let year = $state('All years');
@@ -61,14 +63,14 @@
 
 	<div class="hero">
 		<div>
-			<div class="eyebrow">{isPokemon ? 'Pokémon TCG' : data.subject.subject_type}</div>
+			<div class="eyebrow">{isTcg ? tcgGame+' TCG' : data.subject.subject_type}</div>
 			<h1>{data.subject.name}</h1>
 		</div>
 
 		<div class="stats">
 			<div><strong>{data.stats.cards.toLocaleString()}</strong><span>cards</span></div>
 			<div><strong>{data.stats.sets}</strong><span>sets</span></div>
-			{#if !isPokemon}<div><strong>{data.stats.teams}</strong><span>affiliations</span></div>{/if}
+			{#if !isTcg}<div><strong>{data.stats.teams}</strong><span>affiliations</span></div>{/if}
 			{#if data.stats.owned || data.stats.wanted}
 				<div><strong>{data.stats.owned}</strong><span>owned</span></div>
 			{/if}
@@ -79,7 +81,7 @@
 		<label class="search"><span>Find</span><input class="input" bind:value={query} placeholder="Card number, set, checklist…" /></label>
 		<label><span>Year</span><select class="input" bind:value={year}>{#each years as option}<option>{option}</option>{/each}</select></label>
 		<label><span>Set</span><select class="input" bind:value={set}>{#each sets as option}<option>{option}</option>{/each}</select></label>
-		{#if !isPokemon}<label><span>Affiliation</span><select class="input" bind:value={team}>{#each teams as option}<option>{option}</option>{/each}</select></label>{/if}
+		{#if !isTcg}<label><span>Affiliation</span><select class="input" bind:value={team}>{#each teams as option}<option>{option}</option>{/each}</select></label>{/if}
 		{#if data.cards.some((card) => card.collection_status)}
 			<label><span>Collection</span><select class="input" bind:value={status}><option>All cards</option><option value="owned">Owned</option><option value="wanted">Wanted</option></select></label>
 		{/if}
@@ -95,7 +97,7 @@
 					<strong>{card.year} {card.manufacturer_name} {card.product_name}</strong>
 					<span>{card.checklist_name}</span>
 				</div>
-				<div class="affiliation">{isPokemon ? card.checklist_name : card.affiliation_name}</div>
+				<div class="affiliation">{isTcg ? card.checklist_name : card.affiliation_name}</div>
 				<div class="tags">
 					{#if card.rookie}<span>RC</span>{/if}
 					{#if card.autograph}<span>AU</span>{/if}

@@ -1,4 +1,5 @@
 <script>
+  import { catalogGroup } from '$lib/catalog-groups.js';
 	import { invalidateAll } from '$app/navigation';
 	import { getOwned } from '$lib/client/collection.js';
 
@@ -219,7 +220,7 @@
 
 						<div class="subject">
 							<strong>{card.subject_name}</strong>
-							<span>{card.sport_name === 'Pokémon' ? card.checklist_name : card.affiliation_name}</span>
+							<span>{catalogGroup(card.sport_slug)==='tcg' ? card.checklist_name : card.affiliation_name}</span>
 						</div>
 
 						<div class="tags">

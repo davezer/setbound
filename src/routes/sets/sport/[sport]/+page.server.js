@@ -23,20 +23,18 @@ export async function load({ platform, params, url }) {
 			p.name,
 			p.image_key,
 			CASE WHEN t.artwork_enabled=1 THEN t.logo_url END AS tcg_logo,
+            t.language AS tcg_language,
 			m.name AS manufacturer_name,
 			s.name AS sport_name,
 			s.slug AS sport_slug,
-			COUNT(DISTINCT c.id) AS card_count,
-			COUNT(DISTINCT cl.id) AS checklist_count
+			(SELECT COUNT(*) FROM cards c WHERE c.product_id=p.id) AS card_count,
+			(SELECT COUNT(*) FROM checklists cl WHERE cl.product_id=p.id) AS checklist_count
 		FROM products p
 		JOIN manufacturers m ON m.id = p.manufacturer_id
 		JOIN sports s ON s.id = p.sport_id
 		LEFT JOIN tcg_products t ON t.product_id=p.id
-		LEFT JOIN cards c ON c.product_id = p.id
-		LEFT JOIN checklists cl ON cl.product_id = p.id
 		WHERE p.published = 1
 		  AND p.sport_id = ?
-		GROUP BY p.id
 		ORDER BY p.year DESC, p.name
 	`).bind(sport.id).all();
 

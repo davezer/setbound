@@ -27,7 +27,7 @@ export async function load({ locals, platform }) {
 				p.name,
 				p.image_key,
 				m.name AS manufacturer_name,
-				s.name AS sport_name,
+				s.name AS sport_name, s.slug AS sport_slug,
 				COUNT(DISTINCT c.id) AS total_cards,
 				COUNT(DISTINCT CASE WHEN uc.status = 'owned' THEN c.id END) AS owned_cards,
 				COUNT(DISTINCT CASE WHEN uc.status = 'wanted' THEN c.id END) AS wanted_cards,
@@ -155,7 +155,7 @@ function cardList(database, userId, status) {
 			p.year,
 			p.name AS product_name,
 			m.name AS manufacturer_name,
-			s.name AS sport_name
+			s.name AS sport_name, s.slug AS sport_slug
 		FROM collection_cards uc
 		JOIN cards c ON c.id = uc.card_id
 		JOIN subjects sub ON sub.id = c.subject_id

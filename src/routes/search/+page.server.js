@@ -40,10 +40,11 @@ export async function load({ platform, url }) {
 
       database.prepare(`
         SELECT c.id,c.card_number,sub.name subject_name,sub.subject_type,COALESCE(a.name,'NIL') affiliation_name,
-          p.year,p.name product_name,p.slug,m.name manufacturer_name,cl.name checklist_name
+          p.year,p.name product_name,p.slug,m.name manufacturer_name,s.name sport_name,cl.name checklist_name
         FROM cards c
         JOIN subjects sub ON sub.id=c.subject_id
         JOIN products p ON p.id=c.product_id
+        JOIN sports s ON s.id=p.sport_id
         JOIN manufacturers m ON m.id=p.manufacturer_id
         JOIN checklists cl ON cl.id=c.checklist_id
         LEFT JOIN affiliations a ON a.id=c.affiliation_id

@@ -22,7 +22,9 @@
 		<Logo compact />
 
 		<nav aria-label="Primary navigation">
-			<a href="/sets">Sets</a>
+			<a href="/sets/sports" aria-current={page.url.pathname==='/sets/sports'?'page':undefined}>Sports Sets</a>
+            <a href="/sets/tcg" aria-current={page.url.pathname==='/sets/tcg'?'page':undefined}>TCG Sets</a>
+            <a href="/sets/non-sports" aria-current={page.url.pathname==='/sets/non-sports'?'page':undefined}>Non-Sports Sets</a>
 			<a href="/search">Search</a>
 			<a href="/mixer">Mixer</a>
 
@@ -48,5 +50,7 @@
 	.account{display:flex;align-items:center;gap:.35rem}
 	.account span{color:var(--blue)}
 	.signin{border:1px solid var(--line-strong)}
-	@media(max-width:650px){.header-row{min-height:4.5rem;gap:.8rem}nav{gap:0}nav a,.account{padding:.5rem .45rem;font-size:.76rem}}
+	nav a[aria-current="page"]{background:var(--soft)}
+  @media(max-width:900px){.header-row{min-height:4.5rem;gap:.65rem;flex-wrap:wrap;padding-top:.65rem;padding-bottom:.6rem}nav{gap:0;flex-wrap:wrap}nav a,.account{padding:.45rem .4rem;font-size:.77rem}}
+  @media(max-width:540px){.header-row{align-items:flex-start;flex-direction:column;gap:.25rem}nav a,.account{white-space:nowrap;padding:.38rem .42rem;font-size:.72rem}}
 </style>

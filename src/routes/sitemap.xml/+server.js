@@ -2,6 +2,7 @@
 // This intentionally lists canonical published checklists and sport landing pages.
 // Subject/team aggregation is excluded: querying tens of thousands of subjects
 // on every sitemap request can exhaust Cloudflare D1/Worker limits.
+import { catalogGroup } from '$lib/catalog-groups.js';
 import { db } from '$lib/server/db';
 import { SITE_URL } from '$lib/seo.js';
 
@@ -70,6 +71,7 @@ export async function GET({ platform }) {
   const entries = [
     entry(`${SITE_URL}/`),
     entry(`${SITE_URL}/sets`),
+    ...[...new Set((sportsResult.results||[]).map(s=>catalogGroup(s.slug)))].map(group=>entry(`${SITE_URL}/sets/${group}`)),
     ...(sportsResult.results || []).map((sport) =>
       entry(`${SITE_URL}/sets/sport/${sport.slug}`)
     ),
